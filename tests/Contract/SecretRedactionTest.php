@@ -259,7 +259,7 @@ final class SecretRedactionTest extends TestCase
     }
 
     /**
-     * Preserves exact server text through explicit accessors while keeping diagnostics printable.
+     * Preserves exact server text through explicit accessors while keeping diagnostics response-independent.
      */
     public function testApiExceptionEscapesControlCharactersInDiagnostics(): void
     {
@@ -269,7 +269,7 @@ final class SecretRedactionTest extends TestCase
 
         self::assertSame($localizedMessage, $exception->localizedMessage());
         self::assertSame($errorCode, $exception->rawErrorCode());
-        self::assertStringContainsString('Ошибка', $exception->getMessage());
+        self::assertSame('The API rejected the request.', $exception->getMessage());
 
         foreach ([$exception->getMessage(), $exception->errorCode] as $diagnostic) {
             self::assertStringNotContainsString("\r", $diagnostic);
@@ -280,6 +280,58 @@ final class SecretRedactionTest extends TestCase
         $trace = print_r($exception->getTrace(), true);
         self::assertStringNotContainsString($localizedMessage, $trace);
         self::assertStringNotContainsString($errorCode, $trace);
+    }
+
+    /**
+     * Keeps reflected printable server values out of routine exception logging.
+     */
+    public function testApiExceptionDoesNotLogPrintableServerValues(): void
+    {
+        $message = 'Failure synthetic-bearer-token-canary';
+        $code = 'synthetic-error-code-canary';
+        $details = 'synthetic-error-details-canary';
+        $header = 'synthetic-header-canary';
+        $body = json_encode([
+            'state' => 1,
+            'message' => $message,
+            'code' => 401,
+            'error' => ['code' => $code, 'details' => ['reason' => $details]],
+            'meta' => [
+                'request_id' => 'trace-request',
+                'correlation_id' => 'trace-correlation',
+                'timestamp' => '2026-12-05T14:00:00+04:00',
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            try {
+                (new ResponseDecoder())->decode(
+                    new HttpResponse(401, ['X-Private-Diagnostic' => $header], $body),
+                    ResponseDecoder::object(...),
+                );
+                self::fail('The API rejection must throw an ApiException.');
+            } catch (ApiException $exception) {
+                self::assertSame('The API rejected the request.', $exception->getMessage());
+                self::assertSame($message, $exception->localizedMessage());
+                self::assertSame($code, $exception->errorCode);
+                self::assertSame($code, $exception->rawErrorCode());
+
+                ob_start();
+                var_dump($exception);
+                $debugDump = (string) ob_get_clean();
+
+                foreach ([$exception->getMessage(), (string) $exception, print_r($exception, true), $debugDump, json_encode($exception, JSON_THROW_ON_ERROR)] as $diagnostic) {
+                    foreach ([$message, $code, $details, $header] as $privateValue) {
+                        self::assertStringNotContainsString($privateValue, $diagnostic);
+                    }
+                }
+            }
+        } finally {
+            if ($previous !== false) {
+                ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
     }
 
     /**

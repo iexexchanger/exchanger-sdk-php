@@ -165,7 +165,8 @@ final class PlatformPingTest extends TestCase
             self::fail('An API failure must throw an ApiException.');
         } catch (ApiException $exception) {
             self::assertSame('new_platform_limit', $exception->errorCode);
-            self::assertSame('Повторите позже', $exception->getMessage());
+            self::assertSame('The API rejected the request.', $exception->getMessage());
+            self::assertSame('Повторите позже', $exception->localizedMessage());
             self::assertEquals((object) ['scope' => 'integration'], $exception->details);
             self::assertSame('req-ping-001', $exception->metadata->requestId);
             self::assertSame('corr-ping-001', $exception->metadata->correlationId);

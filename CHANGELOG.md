@@ -5,8 +5,8 @@
 - Removed raw typed-result and metadata arguments from malformed-response exception traces, including payment, account, and webhook hydration failures.
 - Hid response metadata from exception traces when byte or JSON structure limits reject an incoming body.
 - Redacted idempotency keys and customer review content from validation and transport traces and ordinary object debugging.
-- Escaped and bounded control-bearing API error messages and codes in routine exception diagnostics while providing explicit access to the exact server values.
-- Limited outgoing JSON to a configurable 4 MiB by default, with bounded structured-input preflight and exact-byte checks; rejected custom serializers that could expand after preflight.
+- Kept routine API exception messages and object/JSON diagnostics independent of server-provided error text, codes, and details; retained explicit access to localized text and the exact machine code.
+- Limited outgoing JSON to a configurable 4 MiB by default, with escape-aware encoded-byte and structure preflight plus exact post-encode checks; rejected custom serializers that could expand after preflight.
 - Limited multipart file contents to a configurable 64 MiB by default and streamed the wire body through temporary storage, preserving file-only signatures and valid 50 MB route-field uploads under a 128 MiB PHP memory limit.
 - Redacted raw webhook receipt payloads and sensitive order, payout, file, and query inputs from exception trace arguments.
 - Required ext-curl and libcurl 8.3.0 or newer for the built-in transport and selected Guzzle's cURL handler explicitly to prevent an unbounded PHP-stream response-header fallback.

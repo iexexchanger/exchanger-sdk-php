@@ -15,6 +15,7 @@ use IEXExchanger\Sdk\Credentials;
 use IEXExchanger\Sdk\Api\Upload;
 use IEXExchanger\Sdk\Internal\Http\CanonicalQuery;
 use IEXExchanger\Sdk\Internal\Http\Executor;
+use IEXExchanger\Sdk\Internal\Http\JsonRequestBudget;
 use IEXExchanger\Sdk\Internal\Http\ResponseDecoder;
 use InvalidArgumentException;
 use JsonSerializable;
@@ -238,6 +239,45 @@ final class ResourceLimitsTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('structural node limit');
         Executor::encodeJson(array_fill(0, 50_000, null));
+    }
+
+    /**
+     * Rejects control characters before JSON encoding expands them sixfold.
+     */
+    public function testJsonRequestBudgetCountsControlCharacterEscapesBeforeEncoding(): void
+    {
+        $body = ['data' => str_repeat("\0", 699_050)];
+        self::assertLessThan(Config::DEFAULT_MAX_REQUEST_BODY_BYTES, strlen($body['data']));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('body size limit');
+        JsonRequestBudget::assertWithinLimit($body, Config::DEFAULT_MAX_REQUEST_BODY_BYTES);
+    }
+
+    /**
+     * Preserves a UTF-8 body that reaches the exact encoded byte boundary.
+     */
+    public function testJsonRequestBudgetAcceptsNearLimitUnescapedUnicode(): void
+    {
+        $body = ['x' => str_repeat('é', 2_097_148)];
+        $encoded = Executor::encodeJson($body, Config::DEFAULT_MAX_REQUEST_BODY_BYTES);
+
+        self::assertSame(Config::DEFAULT_MAX_REQUEST_BODY_BYTES, strlen($encoded));
+    }
+
+    /**
+     * Counts quotes, backslashes, and Unicode line terminators in object keys.
+     */
+    public function testJsonRequestBudgetCountsEscapedObjectKeysAtExactBoundary(): void
+    {
+        $body = (object) ['"\\'."\u{2028}\u{2029}" => "\b\t\n\f\r"];
+        $encoded = json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+
+        JsonRequestBudget::assertWithinLimit($body, strlen($encoded));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('body size limit');
+        JsonRequestBudget::assertWithinLimit($body, strlen($encoded) - 1);
     }
 
     /**

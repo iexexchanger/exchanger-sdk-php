@@ -6,6 +6,7 @@ namespace IEXExchanger\Sdk\Api\Exception;
 
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Internal\SensitiveString;
+use JsonSerializable;
 use RuntimeException;
 use SensitiveParameter;
 use stdClass;
@@ -13,9 +14,10 @@ use stdClass;
 /**
  * Reports a structured rejection returned by the iEXExchanger API.
  * Application decisions should use errorCode, which is independent of the response locale.
- * Routine exception diagnostics escape control characters; exact server text requires explicit access.
+ * Routine exception diagnostics never contain the server's localized message.
+ * Exact server text requires explicit access.
  */
-final class ApiException extends RuntimeException
+final class ApiException extends RuntimeException implements JsonSerializable
 {
     public readonly string $errorCode;
 
@@ -24,7 +26,7 @@ final class ApiException extends RuntimeException
     private SensitiveString $rawErrorCode;
 
     /**
-     * Preserves exact server values for explicit access while keeping routine diagnostics printable and bounded.
+     * Preserves exact server values for explicit access while keeping the exception message independent of the response.
      *
      * @param string $message
      * @param string $errorCode The machine-readable error code, including codes added by newer servers.
@@ -41,7 +43,7 @@ final class ApiException extends RuntimeException
         $this->rawErrorCode = new SensitiveString($errorCode);
         $this->errorCode = self::diagnosticValue($errorCode, 128);
 
-        parent::__construct(self::diagnosticValue($message, 512), $metadata->httpStatus);
+        parent::__construct('The API rejected the request.', $metadata->httpStatus);
     }
 
     /**
@@ -65,7 +67,27 @@ final class ApiException extends RuntimeException
     }
 
     /**
-     * Escapes control bytes and limits the text used by exception logs.
+     * Shows only response-independent fields in ordinary object diagnostics.
+     *
+     * @return array{message: string, httpStatus: int}
+     */
+    public function __debugInfo(): array
+    {
+        return ['message' => $this->getMessage(), 'httpStatus' => $this->metadata->httpStatus];
+    }
+
+    /**
+     * Prevents JSON logging from traversing server-provided error details or metadata.
+     *
+     * @return array{message: string, httpStatus: int}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
+    }
+
+    /**
+     * Escapes control bytes and limits the machine code exposed for explicit branching.
      *
      * @param string $value
      * @param int $maxCharacters
