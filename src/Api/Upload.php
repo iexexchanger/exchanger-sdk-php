@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api;
 
 use InvalidArgumentException;
+use JsonSerializable;
 use SensitiveParameter;
 
 /**
  * Represents the exact bytes and metadata of the API's single multipart file.
  * Reuse the same upload when replaying an operation with its original key.
  */
-final readonly class Upload
+final readonly class Upload implements JsonSerializable
 {
     /**
      * Captures file bytes independently of the reader or path that supplied them.
@@ -23,7 +24,7 @@ final readonly class Upload
      * @throws InvalidArgumentException If the filename or media type is unsafe in a multipart header.
      */
     public function __construct(
-        public string $filename,
+        #[SensitiveParameter] public string $filename,
         #[SensitiveParameter] public string $contents,
         public string $contentType = 'application/octet-stream',
     ) {
@@ -37,12 +38,24 @@ final readonly class Upload
     }
 
     /**
-     * Keeps binary and potentially sensitive file contents out of diagnostic dumps.
+     * Keeps file names and contents out of routine diagnostic dumps.
      *
      * @return array{filename: string, contentType: string, size: int}
      */
     public function __debugInfo(): array
     {
-        return ['filename' => $this->filename, 'contentType' => $this->contentType, 'size' => strlen($this->contents)];
+        return ['filename' => '[REDACTED]', 'contentType' => $this->contentType, 'size' => strlen($this->contents)];
+    }
+
+    /**
+     * Uses the redacted diagnostic shape for generic JSON serialization.
+     *
+     * Multipart requests still read the original public properties directly.
+     *
+     * @return array{filename: string, contentType: string, size: int}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

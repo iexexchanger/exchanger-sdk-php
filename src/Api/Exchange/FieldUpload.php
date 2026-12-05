@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api\Exchange;
 
 use IEXExchanger\Sdk\Api\ResponseMetadata;
+use JsonSerializable;
+use SensitiveParameter;
 use stdClass;
 
 /**
  * Represents a one-time token for a file attached to an exchange form field.
  */
-final readonly class FieldUpload
+final readonly class FieldUpload implements JsonSerializable
 {
     /**
      * Stores the token, expiry and identifying metadata returned for the upload.
@@ -25,14 +27,14 @@ final readonly class FieldUpload
      * @param stdClass $wire The complete extensible JSON object returned by the API.
      */
     public function __construct(
-        public string $token,
-        public string $publicId,
-        public string $name,
-        public string $extension,
-        public string $mimeType,
+        #[SensitiveParameter] public string $token,
+        #[SensitiveParameter] public string $publicId,
+        #[SensitiveParameter] public string $name,
+        #[SensitiveParameter] public string $extension,
+        #[SensitiveParameter] public string $mimeType,
         public int $sizeBytes,
-        public string $expiresAt,
-        public stdClass $wire,
+        #[SensitiveParameter] public string $expiresAt,
+        #[SensitiveParameter] public stdClass $wire,
     ) {
     }
 
@@ -45,7 +47,7 @@ final readonly class FieldUpload
      * @param ResponseMetadata $metadata
      * @return self
      */
-    public static function fromPayload(mixed $payload, ResponseMetadata $metadata): self
+    public static function fromPayload(#[SensitiveParameter] mixed $payload, #[SensitiveParameter] ResponseMetadata $metadata): self
     {
         $payload = ExchangePayload::object($payload, $metadata);
 
@@ -59,5 +61,31 @@ final readonly class FieldUpload
             expiresAt: ExchangePayload::string($payload->expires_at ?? null, 'expires_at', $metadata),
             wire: $payload,
         );
+    }
+
+    /**
+     * Exposes the file size without revealing its one-time token, name, or raw response.
+     *
+     * Access the public token property explicitly when attaching the upload to an order.
+     *
+     * @return array{token: string, name: string, sizeBytes: int}
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'token' => '[REDACTED]',
+            'name' => '[REDACTED]',
+            'sizeBytes' => $this->sizeBytes,
+        ];
+    }
+
+    /**
+     * Uses the redacted diagnostic view for generic JSON serialization.
+     *
+     * @return array{token: string, name: string, sizeBytes: int}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

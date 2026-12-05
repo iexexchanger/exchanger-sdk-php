@@ -2,6 +2,8 @@
 
 ## v0.1.0 — 2026-12-05
 
+- Redacted checkout links, payment requisites, file tokens, and raw result objects from routine `PaymentInstructions` and `FieldUpload` diagnostics; explicit result properties remain available.
+- Redacted filenames and file bytes from ordinary `Upload` object and JSON diagnostics while preserving exact multipart signing and transmission.
 - Bounded incoming webhook headers and event types before signature verification, and made the receiver example reject excess headers before reading the body.
 - Redacted routine object and JSON diagnostics for sensitive request DTOs while preserving explicit `toPayload()` and `toJson()` wire methods.
 - Stopped excessive response headers in the cURL callback before Guzzle builds the header map, and cleaned up aborted handles before another request.

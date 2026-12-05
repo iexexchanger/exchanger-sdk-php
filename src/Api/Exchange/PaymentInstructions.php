@@ -6,6 +6,7 @@ namespace IEXExchanger\Sdk\Api\Exchange;
 
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
+use JsonSerializable;
 use SensitiveParameter;
 use stdClass;
 
@@ -14,7 +15,7 @@ use stdClass;
  *
  * The details object can contain checkout or requisites data. The preparation endpoint returns null details.
  */
-final readonly class PaymentInstructions
+final readonly class PaymentInstructions implements JsonSerializable
 {
     /**
      * Stores the published payment state, optional instructions and deadlines.
@@ -30,15 +31,15 @@ final readonly class PaymentInstructions
      * @param stdClass $wire The complete extensible JSON object returned by the API.
      */
     public function __construct(
-        public string $trackingId,
-        public string $status,
-        public string $mode,
-        public ?string $paymentExpiresAt,
-        public string $amount,
-        public ?string $currency,
-        public ?string $network,
-        public ?stdClass $details,
-        public stdClass $wire,
+        #[SensitiveParameter] public string $trackingId,
+        #[SensitiveParameter] public string $status,
+        #[SensitiveParameter] public string $mode,
+        #[SensitiveParameter] public ?string $paymentExpiresAt,
+        #[SensitiveParameter] public string $amount,
+        #[SensitiveParameter] public ?string $currency,
+        #[SensitiveParameter] public ?string $network,
+        #[SensitiveParameter] public ?stdClass $details,
+        #[SensitiveParameter] public stdClass $wire,
     ) {
     }
 
@@ -101,5 +102,32 @@ final readonly class PaymentInstructions
         }
 
         return $instructions;
+    }
+
+    /**
+     * Reports the payment mode without exposing a checkout URL, account details, or the raw response.
+     *
+     * Only documented modes are shown because the API can return future or malformed values.
+     * Read the public properties explicitly when payment instructions must be displayed to a payer.
+     *
+     * @return array{trackingId: string, mode: string, hasDetails: bool}
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'trackingId' => '[REDACTED]',
+            'mode' => in_array($this->mode, ['checkout', 'requisites', 'none'], true) ? $this->mode : 'unknown',
+            'hasDetails' => $this->details !== null,
+        ];
+    }
+
+    /**
+     * Uses the redacted diagnostic view for generic JSON serialization.
+     *
+     * @return array{trackingId: string, mode: string, hasDetails: bool}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

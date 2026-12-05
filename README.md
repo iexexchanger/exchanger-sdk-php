@@ -52,7 +52,11 @@ Outgoing JSON is limited to 4 MiB by default, configurable with `Config(maxReque
 
 Multipart uploads accept at most 64 MiB of file contents by default, configurable with `Config(maxUploadBytes: ...)`. The SDK checks this before building the request and writes multipart framing to a temporary stream in bounded chunks; the file digest still covers only the original bytes. Check the installation's advertised intent or field limit and bound file reading in your application before constructing `Upload`. Raising the SDK limit also requires sufficient temporary disk space for one multipart body. Filenames are limited to 4,096 bytes and media types to 255 bytes.
 
+Routine `print_r`, `var_dump`, and `json_encode` of `Upload` show only redacted metadata; they omit the filename and file contents, including invalid UTF-8 bytes. Multipart signing and transmission still use its explicit public `filename`, `contents`, and `contentType` properties. Explicit `var_export` and native `serialize` include those public values, so do not use them for diagnostics.
+
 Responses expose the typed result, localized message, and metadata. The metadata includes the HTTP status, request and correlation IDs, and the server timestamp when available. API rejections throw `ApiException` with the server's machine-readable `errorCode`. An unexpected HTTP response throws `ProtocolException`, and a failed HTTP exchange throws `TransportException`.
+
+Routine `print_r`, `var_dump`, and `json_encode` of `PaymentInstructions` and `FieldUpload` hide checkout links, account details, file tokens, and raw result objects. Read their public properties explicitly when processing a payment or attaching a field upload. The generic `Response` and `ResponseMetadata` remain data-bearing, so avoid logging an entire API response or an explicit `var_export`/native `serialize` of these public result objects.
 
 Webhook event and delivery pages and order receipt pages accept at most 100 items, matching the server page limit. A malformed larger page raises `ProtocolException` before item hydration.
 
