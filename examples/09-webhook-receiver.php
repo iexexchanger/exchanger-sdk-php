@@ -18,22 +18,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? null) !== 'POST') {
     return;
 }
 
+$headers = getallheaders();
+if (!is_array($headers) || count($headers) > Verifier::DEFAULT_MAX_HEADER_FIELDS) {
+    http_response_code(431);
+
+    return;
+}
+
 $maximumBodyBytes = Verifier::DEFAULT_MAX_BODY_BYTES;
 $body = file_get_contents('php://input', false, null, 0, $maximumBodyBytes + 1);
 if ($body === false || strlen($body) > $maximumBodyBytes) {
     http_response_code(413);
 
     return;
-}
-
-$rawHeaders = getallheaders();
-$headers = [];
-if (is_array($rawHeaders)) {
-    foreach ($rawHeaders as $name => $value) {
-        if (is_string($name) && is_string($value)) {
-            $headers[$name] = $value;
-        }
-    }
 }
 
 $notification = (new Verifier(ExampleEnvironment::secret('IEX_SDK_WEBHOOK_SECRET')))

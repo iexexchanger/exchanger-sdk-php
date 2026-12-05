@@ -90,6 +90,111 @@ final class WebhookVerifierTest extends TestCase
     }
 
     /**
+     * Applies the count limit before traversing an unauthenticated header bag.
+     */
+    public function testBoundsHeaderNamesAndRepeatedValues(): void
+    {
+        $fixture = $this->fixture();
+        $verifier = new Verifier($fixture['secret']);
+        $headers = $fixture['headers'];
+        for ($index = count($headers); $index < Verifier::DEFAULT_MAX_HEADER_FIELDS; $index++) {
+            $headers['X-Padding-'.$index] = 'value';
+        }
+
+        self::assertNotNull($verifier->verify($headers, $fixture['body'], $fixture['now']));
+        $headers['X-Padding-Overflow'] = 'value';
+        self::assertNull($verifier->verify($headers, $fixture['body'], $fixture['now']));
+
+        $headers = $fixture['headers'];
+        $headers['X-Repeated'] = array_fill(0, Verifier::DEFAULT_MAX_HEADER_FIELDS - count($headers), 'value');
+        self::assertNotNull($verifier->verify($headers, $fixture['body'], $fixture['now']));
+        $headers['X-Repeated'][] = 'value';
+        self::assertNull($verifier->verify($headers, $fixture['body'], $fixture['now']));
+    }
+
+    /**
+     * Rejects oversized individual names and values before copying them.
+     */
+    public function testBoundsIndividualHeaderNamesAndValues(): void
+    {
+        $fixture = $this->fixture();
+        $verifier = new Verifier($fixture['secret']);
+        $headers = $fixture['headers'];
+        $headers['X'.str_repeat('a', 255)] = 'value';
+        self::assertNotNull($verifier->verify($headers, $fixture['body'], $fixture['now']));
+
+        unset($headers['X'.str_repeat('a', 255)]);
+        $headers['X'.str_repeat('a', 256)] = 'value';
+        self::assertNull($verifier->verify($headers, $fixture['body'], $fixture['now']));
+
+        $headers = $fixture['headers'];
+        $headers['X-Padding'] = str_repeat('v', 8_192);
+        self::assertNotNull($verifier->verify($headers, $fixture['body'], $fixture['now']));
+        $headers['X-Padding'] .= 'v';
+        self::assertNull($verifier->verify($headers, $fixture['body'], $fixture['now']));
+    }
+
+    /**
+     * Includes unrelated fields in the exact aggregate header-byte budget.
+     */
+    public function testBoundsAggregateHeaderBytes(): void
+    {
+        $fixture = $this->fixture();
+        $minimumBytes = $this->headerBytes($fixture['headers']);
+        $verifier = new Verifier($fixture['secret'], maxHeaderBytes: $minimumBytes);
+
+        self::assertNotNull($verifier->verify($fixture['headers'], $fixture['body'], $fixture['now']));
+        self::assertNull((new Verifier($fixture['secret'], maxHeaderBytes: $minimumBytes - 1))
+            ->verify($fixture['headers'], $fixture['body'], $fixture['now']));
+    }
+
+    /**
+     * Limits the event type before regex and canonical HMAC construction.
+     */
+    public function testBoundsSignedEventTypeAtTheExactBoundary(): void
+    {
+        $fixture = $this->fixture();
+        $acceptedType = str_repeat('x', Verifier::DEFAULT_MAX_EVENT_TYPE_BYTES);
+        $accepted = $this->fixtureWithEventType($fixture, $acceptedType);
+        self::assertNotNull((new Verifier($fixture['secret']))
+            ->verify($accepted['headers'], $accepted['body'], $fixture['now']));
+
+        $rejectedType = $acceptedType.'x';
+        $rejected = $this->fixtureWithEventType($fixture, $rejectedType);
+        self::assertNull((new Verifier($fixture['secret']))
+            ->verify($rejected['headers'], $rejected['body'], $fixture['now']));
+        self::assertNotNull((new Verifier($fixture['secret'], maxEventTypeBytes: strlen($rejectedType)))
+            ->verify($rejected['headers'], $rejected['body'], $fixture['now']));
+    }
+
+    /**
+     * Rejects a forged header flood without scanning its long event type.
+     */
+    public function testRejectsForgedHeaderFlood(): void
+    {
+        $fixture = $this->fixture();
+        $headers = $fixture['headers'];
+        for ($index = 0; $index < 1_000; $index++) {
+            $headers['X-Unrelated-'.$index] = str_repeat('v', 32);
+        }
+        $headers['X-Webhook-Event-Type'] = str_repeat('a', 100_000);
+        $headers['X-Webhook-Signature'] = 'sha256='.str_repeat('0', 64);
+
+        self::assertNull((new Verifier($fixture['secret']))
+            ->verify($headers, $fixture['body'], $fixture['now']));
+    }
+
+    /**
+     * Rejects malformed limit settings before accepting webhook traffic.
+     */
+    public function testRejectsNonpositiveHeaderLimit(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new Verifier('synthetic-secret', maxHeaderFields: 0);
+    }
+
+    /**
      * Accepts mathematical integers in decimal and exponent JSON notation.
      */
     public function testAcceptsExactlyIntegralStatusNumbers(): void
@@ -178,6 +283,38 @@ final class WebhookVerifierTest extends TestCase
         $headers['X-Webhook-Signature'] = 'sha256='.hash_hmac('sha256', $canonical, $fixture['secret']);
 
         return $headers;
+    }
+
+    /**
+     * Replaces the signed event type in both the body and canonical headers.
+     *
+     * @param array{headers:array<string,string>, body:string, now:int, secret:string} $fixture
+     * @param string $type
+     * @return array{headers:array<string,string>, body:string}
+     */
+    private function fixtureWithEventType(array $fixture, string $type): array
+    {
+        $body = str_replace('"type":"order.status_changed"', '"type":"'.$type.'"', $fixture['body']);
+        self::assertNotSame($fixture['body'], $body);
+        $fixture['headers']['X-Webhook-Event-Type'] = $type;
+
+        return ['headers' => $this->signedHeadersForBody($fixture, $body), 'body' => $body];
+    }
+
+    /**
+     * Measures header bytes the same way the verifier budgets HTTP fields.
+     *
+     * @param array<string,string> $headers
+     * @return int
+     */
+    private function headerBytes(array $headers): int
+    {
+        $bytes = 0;
+        foreach ($headers as $name => $value) {
+            $bytes += strlen($name) + strlen($value) + 4;
+        }
+
+        return $bytes;
     }
 
     /**

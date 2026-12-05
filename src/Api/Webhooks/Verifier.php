@@ -13,12 +13,23 @@ use stdClass;
 /**
  * Authenticates incoming notifications with a subscription's webhook secret.
  * Verify the exact HTTP body before decoding it or passing it to business logic.
+ * Header and body budgets must also be enforced at the receiving HTTP edge.
  */
 final readonly class Verifier
 {
     private SensitiveString $secret;
 
     public const int DEFAULT_MAX_BODY_BYTES = 1_048_576;
+
+    public const int DEFAULT_MAX_HEADER_FIELDS = 256;
+
+    public const int DEFAULT_MAX_HEADER_BYTES = 65_536;
+
+    public const int DEFAULT_MAX_EVENT_TYPE_BYTES = 128;
+
+    private const int MAX_HEADER_NAME_BYTES = 256;
+
+    private const int MAX_HEADER_VALUE_BYTES = 8_192;
 
     private const int MAX_SAFE_INTEGER = 9_007_199_254_740_991;
 
@@ -44,16 +55,26 @@ final readonly class Verifier
      * @param string $secret The separate signing secret returned by subscription creation or rotation.
      * @param int $toleranceSeconds Maximum allowed timestamp offset in either direction.
      * @param int $maxBodyBytes Maximum accepted raw delivery size before authentication or JSON decoding.
+     * @param int $maxHeaderFields Maximum number of header fields, including repeated and unrelated values.
+     * @param int $maxHeaderBytes Maximum aggregate header bytes, including names and framing.
+     * @param int $maxEventTypeBytes Maximum signed event-type bytes before signature work.
      *
-     * @throws InvalidArgumentException If the secret or tolerance cannot be used.
+     * @throws InvalidArgumentException If the secret, tolerance, or input limits cannot be used.
      */
     public function __construct(
         #[SensitiveParameter] string $secret,
         private int $toleranceSeconds = 300,
         private int $maxBodyBytes = self::DEFAULT_MAX_BODY_BYTES,
+        private int $maxHeaderFields = self::DEFAULT_MAX_HEADER_FIELDS,
+        private int $maxHeaderBytes = self::DEFAULT_MAX_HEADER_BYTES,
+        private int $maxEventTypeBytes = self::DEFAULT_MAX_EVENT_TYPE_BYTES,
     ) {
-        if ($secret === '' || $toleranceSeconds < 0 || $toleranceSeconds > self::MAX_SAFE_INTEGER || $maxBodyBytes < 1) {
-            throw new InvalidArgumentException('The webhook secret, timestamp tolerance, or body size limit is invalid.');
+        if (
+            $secret === '' || $toleranceSeconds < 0 || $toleranceSeconds > self::MAX_SAFE_INTEGER
+            || $maxBodyBytes < 1 || $maxHeaderFields < 1 || $maxHeaderBytes < 1
+            || $maxEventTypeBytes < 1 || $maxEventTypeBytes > self::MAX_HEADER_VALUE_BYTES
+        ) {
+            throw new InvalidArgumentException('The webhook secret, timestamp tolerance, or input size limits are invalid.');
         }
 
         $this->secret = new SensitiveString($secret);
@@ -64,20 +85,24 @@ final readonly class Verifier
      * The timestamp window applies to each delivery attempt. Persist the returned
      * event ID in application storage to recognize repeat deliveries.
      *
-     * @param array<array-key, string|null|list<string|null>> $headers HTTP header names are case-insensitive; numeric names are ignored.
+     * @param array<array-key, mixed> $headers HTTP header values must be strings, nulls, or lists thereof. Numeric names are ignored for authentication.
      * @param string $rawBody The original request bytes before JSON decoding. Bound the ingress read to this verifier's limit.
      * @param int|null $nowSeconds Unix seconds from the caller's clock, if provided.
      * @return Notification|null Verified data, or null for an untrusted or malformed delivery.
      */
-    public function verify(array $headers, string $rawBody, ?int $nowSeconds = null): ?Notification
+    public function verify(#[SensitiveParameter] array $headers, #[SensitiveParameter] string $rawBody, ?int $nowSeconds = null): ?Notification
     {
-        // A size guard must precede the body digest and both JSON passes.
-        if (strlen($rawBody) > $this->maxBodyBytes) {
+        // Both limits precede key normalization, the body digest, and JSON.
+        if (
+            strlen($rawBody) > $this->maxBodyBytes
+            || count($headers) > $this->maxHeaderFields
+            || !$this->headersWithinLimit($headers)
+        ) {
             return null;
         }
 
         $nowSeconds ??= time();
-        $signed = self::signedHeaders($headers);
+        $signed = $this->signedHeaders($headers);
         if (
             $signed === null || $nowSeconds < 0 || $nowSeconds > self::MAX_SAFE_INTEGER
             || abs($nowSeconds - (int) $signed['x-webhook-timestamp']) > $this->toleranceSeconds
@@ -122,20 +147,83 @@ final readonly class Verifier
     /**
      * Redacts the endpoint secret when the verifier is written to a debug log.
      *
-     * @return array{toleranceSeconds:int, maxBodyBytes:int}
+     * @return array{toleranceSeconds:int, maxBodyBytes:int, maxHeaderFields:int, maxHeaderBytes:int, maxEventTypeBytes:int}
      */
     public function __debugInfo(): array
     {
-        return ['toleranceSeconds' => $this->toleranceSeconds, 'maxBodyBytes' => $this->maxBodyBytes];
+        return [
+            'toleranceSeconds' => $this->toleranceSeconds,
+            'maxBodyBytes' => $this->maxBodyBytes,
+            'maxHeaderFields' => $this->maxHeaderFields,
+            'maxHeaderBytes' => $this->maxHeaderBytes,
+            'maxEventTypeBytes' => $this->maxEventTypeBytes,
+        ];
+    }
+
+    /**
+     * Bounds every supplied header before signed-field lookup copies its key.
+     *
+     * Numeric names remain ignored for authentication, but still consume the
+     * input budget. Multi-value lists are counted before iterating them.
+     *
+     * @param array<array-key, mixed> $headers
+     * @return bool
+     */
+    private function headersWithinLimit(#[SensitiveParameter] array $headers): bool
+    {
+        $fields = 0;
+        $bytes = 0;
+
+        foreach ($headers as $name => $values) {
+            $nameBytes = strlen((string) $name);
+            if ($nameBytes > self::MAX_HEADER_NAME_BYTES) {
+                return false;
+            }
+
+            $valueList = is_array($values) ? $values : [$values];
+            $valueCount = count($valueList);
+            if ($valueCount > $this->maxHeaderFields - $fields) {
+                return false;
+            }
+
+            if ($valueCount === 0) {
+                $fields++;
+                $fieldBytes = $nameBytes + 4;
+                if ($fields > $this->maxHeaderFields || $fieldBytes > $this->maxHeaderBytes - $bytes) {
+                    return false;
+                }
+
+                $bytes += $fieldBytes;
+
+                continue;
+            }
+
+            foreach ($valueList as $value) {
+                if ($value !== null && !is_string($value)) {
+                    return false;
+                }
+
+                $valueBytes = $value === null ? 0 : strlen($value);
+                $fieldBytes = $nameBytes + $valueBytes + 4;
+                if ($valueBytes > self::MAX_HEADER_VALUE_BYTES || $fieldBytes > $this->maxHeaderBytes - $bytes) {
+                    return false;
+                }
+
+                $fields++;
+                $bytes += $fieldBytes;
+            }
+        }
+
+        return true;
     }
 
     /**
      * Rejects repeated or ambiguous interpretations of the signed header fields.
      *
-     * @param array<array-key, string|null|list<string|null>> $headers
+     * @param array<array-key, mixed> $headers
      * @return array{x-webhook-event-id:string, x-webhook-event-type:string, x-webhook-timestamp:string, x-webhook-attempt:string, x-webhook-nonce:string, x-webhook-signature-version:'v2', x-webhook-signature:string}|null
      */
-    private static function signedHeaders(array $headers): ?array
+    private function signedHeaders(#[SensitiveParameter] array $headers): ?array
     {
         $signed = [];
         foreach ($headers as $name => $values) {
@@ -176,7 +264,8 @@ final readonly class Verifier
         }
 
         if (
-            preg_match(self::UUID_PATTERN, $signed['x-webhook-event-id']) !== 1
+            strlen($signed['x-webhook-event-type']) > $this->maxEventTypeBytes
+            || preg_match(self::UUID_PATTERN, $signed['x-webhook-event-id']) !== 1
             || preg_match(self::UUID_PATTERN, $signed['x-webhook-nonce']) !== 1
             || preg_match('/\A[!-~]+\z/', $signed['x-webhook-event-type']) !== 1
             || str_contains($signed['x-webhook-event-type'], ',')

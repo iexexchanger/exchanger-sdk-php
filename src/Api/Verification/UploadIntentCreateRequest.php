@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api\Verification;
 
 use InvalidArgumentException;
+use JsonSerializable;
+use SensitiveParameter;
 
 /**
  * Requests a short-lived upload intent scoped to a verification purpose and optional resource.
  */
-final readonly class UploadIntentCreateRequest
+final readonly class UploadIntentCreateRequest implements JsonSerializable
 {
     /**
      * Specifies the intended document and client-requested constraints.
@@ -26,10 +28,10 @@ final readonly class UploadIntentCreateRequest
      */
     public function __construct(
         public string $purpose,
-        public ?string $resourceType = null,
-        public ?string $resourceId = null,
-        public ?string $fieldKey = null,
-        public ?array $allowedExtensions = null,
+        #[SensitiveParameter] public ?string $resourceType = null,
+        #[SensitiveParameter] public ?string $resourceId = null,
+        #[SensitiveParameter] public ?string $fieldKey = null,
+        #[SensitiveParameter] public ?array $allowedExtensions = null,
         public ?int $maxBytes = null,
     ) {
         if (! in_array($purpose, ['identity_verification', 'card_verification'], true)) {
@@ -54,5 +56,30 @@ final readonly class UploadIntentCreateRequest
             'allowed_extensions' => $this->allowedExtensions,
             'max_bytes' => $this->maxBytes,
         ], static fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
+     * Keeps scoped resource identifiers out of ordinary object diagnostics.
+     *
+     * @return array{purpose: string, hasResourceId: bool, hasFieldKey: bool, maxBytes: int|null}
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'purpose' => $this->purpose,
+            'hasResourceId' => $this->resourceId !== null,
+            'hasFieldKey' => $this->fieldKey !== null,
+            'maxBytes' => $this->maxBytes,
+        ];
+    }
+
+    /**
+     * Uses the redacted diagnostic shape for generic JSON serialization.
+     *
+     * @return array{purpose: string, hasResourceId: bool, hasFieldKey: bool, maxBytes: int|null}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

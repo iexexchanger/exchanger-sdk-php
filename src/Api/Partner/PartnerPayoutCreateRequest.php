@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api\Partner;
 
 use InvalidArgumentException;
+use JsonSerializable;
 use SensitiveParameter;
 
 /**
  * Supplies the destination and optional exact debit amount for a payout or preview.
  */
-final readonly class PartnerPayoutCreateRequest
+final readonly class PartnerPayoutCreateRequest implements JsonSerializable
 {
     /**
      * Selects a payout method and preserves the original decimal string.
@@ -47,5 +48,25 @@ final readonly class PartnerPayoutCreateRequest
         }
 
         return $payload;
+    }
+
+    /**
+     * Keeps the destination wallet and debit amount out of object dumps.
+     *
+     * @return array{currencyId: int, hasAmount: bool}
+     */
+    public function __debugInfo(): array
+    {
+        return ['currencyId' => $this->currencyId, 'hasAmount' => $this->amount !== null];
+    }
+
+    /**
+     * Uses the redacted diagnostic shape for generic JSON serialization.
+     *
+     * @return array{currencyId: int, hasAmount: bool}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

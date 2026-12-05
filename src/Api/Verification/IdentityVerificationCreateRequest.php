@@ -6,12 +6,14 @@ namespace IEXExchanger\Sdk\Api\Verification;
 
 use IEXExchanger\Sdk\Config;
 use IEXExchanger\Sdk\Internal\Http\JsonObjectMap;
+use JsonSerializable;
+use SensitiveParameter;
 use stdClass;
 
 /**
  * Supplies the values and committed file intents for a published identity form.
  */
-final readonly class IdentityVerificationCreateRequest
+final readonly class IdentityVerificationCreateRequest implements JsonSerializable
 {
     /**
      * Accepts schema-defined form values and optional legacy fields.
@@ -22,10 +24,10 @@ final readonly class IdentityVerificationCreateRequest
      * @param list<string>|null $fileIntents
      */
     public function __construct(
-        public ?array $fields = null,
-        public ?array $fileIntentsByField = null,
-        public ?string $fullName = null,
-        public ?array $fileIntents = null,
+        #[SensitiveParameter] public ?array $fields = null,
+        #[SensitiveParameter] public ?array $fileIntentsByField = null,
+        #[SensitiveParameter] public ?string $fullName = null,
+        #[SensitiveParameter] public ?array $fileIntents = null,
     ) {
     }
 
@@ -45,5 +47,30 @@ final readonly class IdentityVerificationCreateRequest
             'full_name' => $this->fullName,
             'file_intents' => $this->fileIntents,
         ], static fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
+     * Reports form shape without exposing names, values, or file references.
+     *
+     * @return array{fieldsCount: int, fileIntentFieldsCount: int, hasFullName: bool, fileIntentsCount: int}
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'fieldsCount' => count($this->fields ?? []),
+            'fileIntentFieldsCount' => count($this->fileIntentsByField ?? []),
+            'hasFullName' => $this->fullName !== null,
+            'fileIntentsCount' => count($this->fileIntents ?? []),
+        ];
+    }
+
+    /**
+     * Uses the redacted diagnostic shape for generic JSON serialization.
+     *
+     * @return array{fieldsCount: int, fileIntentFieldsCount: int, hasFullName: bool, fileIntentsCount: int}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

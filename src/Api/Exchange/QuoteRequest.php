@@ -7,6 +7,8 @@ namespace IEXExchanger\Sdk\Api\Exchange;
 use IEXExchanger\Sdk\Config;
 use IEXExchanger\Sdk\Internal\Http\JsonObjectMap;
 use InvalidArgumentException;
+use JsonSerializable;
+use SensitiveParameter;
 use stdClass;
 
 /**
@@ -37,7 +39,7 @@ use stdClass;
  *     selector_fees?: list<mixed>|stdClass
  * }
  */
-final readonly class QuoteRequest
+final readonly class QuoteRequest implements JsonSerializable
 {
     /**
      * Describes the pricing input shared by quotes, preflight and order creation.
@@ -65,25 +67,25 @@ final readonly class QuoteRequest
      * @throws InvalidArgumentException If the give amount is not a positive decimal string.
      */
     public function __construct(
-        public string $amount,
+        #[SensitiveParameter] public string $amount,
         public ?int $routeId = null,
         public ?int $directionId = null,
         public ?int $fromCurrencyId = null,
         public ?int $toCurrencyId = null,
         public ?int $incomePaymentSystem = null,
         public ?int $outcomePaymentSystem = null,
-        public ?string $from = null,
-        public ?string $to = null,
-        public ?string $fromCode = null,
-        public ?string $toCode = null,
+        #[SensitiveParameter] public ?string $from = null,
+        #[SensitiveParameter] public ?string $to = null,
+        #[SensitiveParameter] public ?string $fromCode = null,
+        #[SensitiveParameter] public ?string $toCode = null,
         public ?int $cityId = null,
         public int|string|null $typeRate = null,
-        public array|stdClass|null $selectedFees = null,
-        public array|stdClass|null $checkboxAgreements = null,
+        #[SensitiveParameter] public array|stdClass|null $selectedFees = null,
+        #[SensitiveParameter] public array|stdClass|null $checkboxAgreements = null,
         public ?bool $cardVerificationRequired = null,
-        public ?string $promoCode = null,
-        public ?string $selectedFeeType = null,
-        public array|stdClass|null $selectorFees = null,
+        #[SensitiveParameter] public ?string $promoCode = null,
+        #[SensitiveParameter] public ?string $selectedFeeType = null,
+        #[SensitiveParameter] public array|stdClass|null $selectorFees = null,
     ) {
         self::assertPositiveDecimal($amount);
     }
@@ -129,10 +131,34 @@ final readonly class QuoteRequest
      *
      * @throws InvalidArgumentException If the amount is invalid.
      */
-    public static function assertPositiveDecimal(string $value): void
+    public static function assertPositiveDecimal(#[SensitiveParameter] string $value): void
     {
         if (preg_match('/\A[0-9]+(?:\.[0-9]+)?\z/D', $value) !== 1 || strspn($value, '0.') === strlen($value)) {
             throw new InvalidArgumentException('An exchange amount must be a positive decimal string.');
         }
+    }
+
+    /**
+     * Exposes route selection without quote values or caller-supplied codes.
+     *
+     * @return array{routeId: int|null, directionId: int|null, hasPromoCode: bool}
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'routeId' => $this->routeId,
+            'directionId' => $this->directionId,
+            'hasPromoCode' => $this->promoCode !== null,
+        ];
+    }
+
+    /**
+     * Uses the redacted diagnostic shape for generic JSON serialization.
+     *
+     * @return array{routeId: int|null, directionId: int|null, hasPromoCode: bool}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

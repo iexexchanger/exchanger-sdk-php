@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Api\Webhooks;
 
+use JsonSerializable;
+use SensitiveParameter;
 use stdClass;
 
 /**
  * Describes a partial subscription update. Null properties are left unchanged.
  */
-final readonly class UpdateRequest
+final readonly class UpdateRequest implements JsonSerializable
 {
     /**
      * Identifies the editable subscription fields to include in the PATCH request.
@@ -21,11 +23,11 @@ final readonly class UpdateRequest
      * @param string|null $payloadVersion Use v2 when specifying a version.
      */
     public function __construct(
-        public ?string $name = null,
-        public ?string $url = null,
-        public ?array $events = null,
-        public ?string $status = null,
-        public ?string $payloadVersion = null,
+        #[SensitiveParameter] public ?string $name = null,
+        #[SensitiveParameter] public ?string $url = null,
+        #[SensitiveParameter] public ?array $events = null,
+        #[SensitiveParameter] public ?string $status = null,
+        #[SensitiveParameter] public ?string $payloadVersion = null,
     ) {
     }
 
@@ -45,5 +47,31 @@ final readonly class UpdateRequest
             'status' => $this->status,
             'payload_version' => $this->payloadVersion,
         ], static fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
+     * Describes which update fields are present without printing their values.
+     *
+     * @return array{hasName: bool, hasUrl: bool, eventsCount: int|null, hasStatus: bool, hasPayloadVersion: bool}
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'hasName' => $this->name !== null,
+            'hasUrl' => $this->url !== null,
+            'eventsCount' => $this->events === null ? null : count($this->events),
+            'hasStatus' => $this->status !== null,
+            'hasPayloadVersion' => $this->payloadVersion !== null,
+        ];
+    }
+
+    /**
+     * Uses the redacted diagnostic shape for generic JSON serialization.
+     *
+     * @return array{hasName: bool, hasUrl: bool, eventsCount: int|null, hasStatus: bool, hasPayloadVersion: bool}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

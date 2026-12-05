@@ -92,7 +92,7 @@ List methods accept documented filters and pagination. Queries are limited to 1,
 
 Opaque identifiers placed in URL path segments are limited to 4,096 input bytes and 8,192 bytes after percent encoding. The complete API-relative path is limited to 16,384 bytes. The SDK checks these limits before allocating an escaped URL or sending a request; accepted identifiers keep the same percent-encoded wire representation.
 
-`RequestOptions` and review inputs hide sensitive fields from exception trace arguments and ordinary `print_r`/`var_dump` output. Their public properties remain accessible for existing integrations. Avoid serializing or logging the complete objects with `json_encode` or `var_export`; those explicit exports include their public fields.
+`RequestOptions` and request DTOs hide sensitive values from ordinary `print_r`, `var_dump`, and `json_encode` diagnostics. Generic `json_encode($request)` now returns redacted diagnostics; call the documented `toPayload()` or `toJson()` method when you need the exact API payload. Public properties remain accessible for application logic. Explicit `var_export` and native `serialize` of these public objects can still include their values; select safe fields before exporting them.
 
 ## Verification, partner and webhooks
 
@@ -102,7 +102,7 @@ Opaque identifiers placed in URL path segments are limited to 4,096 input bytes 
 - `webhooks()` manages subscriptions and delivery history. For incoming events, construct `IEXExchanger\Sdk\Api\Webhooks\Verifier` with the subscription secret. Pass the original headers and raw body to `verify()` and store the authenticated event ID for deduplication.
 - `platform()` exposes scopes, usage, health and the published contracts and schemas.
 
-The webhook verifier rejects bodies above 1 MiB by default; set its `maxBodyBytes` constructor argument if your installation requires a different bound. Apply the same bound when reading the incoming HTTP request body, before buffering it in application memory, then pass its unchanged bytes to `verify()`. A valid signature does not replace event-ID deduplication.
+The webhook verifier rejects bodies above 1 MiB, more than 256 header values, more than 64 KiB of aggregate headers, and event types longer than 128 bytes by default. Its constructor accepts `maxBodyBytes`, `maxHeaderFields`, `maxHeaderBytes`, and `maxEventTypeBytes` for installations with different limits. These checks run before header normalization, the body digest, and HMAC. Bound headers at your HTTP server or ingress before PHP materializes them, and apply the same body limit while reading the request; then pass the original bytes to `verify()`. The receiver example returns HTTP 431 when the header count is exceeded. A valid signature does not replace event-ID deduplication.
 
 For subscription creation and secret rotation, save the returned secret and the operation's idempotency key. Replay recovery lasts only while the server retains its idempotency record. The current JPcoin default is 24 hours and installations can configure 1–720 hours. After that window, inspect the subscription state before retrying: a late create can add another endpoint, and a late rotation can replace the secret again.
 

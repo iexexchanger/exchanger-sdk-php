@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Api\Verification;
 
+use JsonSerializable;
 use SensitiveParameter;
 
 /**
  * Supplies a card number and committed image intents for a card verification request.
  */
-final readonly class CardVerificationCreateRequest
+final readonly class CardVerificationCreateRequest implements JsonSerializable
 {
     /**
      * Associates the card and images with the currency or order selected by the caller.
@@ -24,12 +25,12 @@ final readonly class CardVerificationCreateRequest
      */
     public function __construct(
         #[SensitiveParameter] private string $cardNumber,
-        public string $fileIntent,
-        public string|int|null $order = null,
-        public string|int|null $orderId = null,
+        #[SensitiveParameter] public string $fileIntent,
+        #[SensitiveParameter] public string|int|null $order = null,
+        #[SensitiveParameter] public string|int|null $orderId = null,
         public ?int $currencyId = null,
-        public ?string $name = null,
-        public ?array $additionalFileIntents = null,
+        #[SensitiveParameter] public ?string $name = null,
+        #[SensitiveParameter] public ?array $additionalFileIntents = null,
     ) {
     }
 
@@ -56,10 +57,20 @@ final readonly class CardVerificationCreateRequest
     /**
      * Keeps card numbers and document identifiers out of diagnostic dumps.
      *
-     * @return array{order: int|string|null, currencyId: int|null}
+     * @return array{hasOrder: bool, currencyId: int|null}
      */
     public function __debugInfo(): array
     {
-        return ['order' => $this->order ?? $this->orderId, 'currencyId' => $this->currencyId];
+        return ['hasOrder' => $this->order !== null || $this->orderId !== null, 'currencyId' => $this->currencyId];
+    }
+
+    /**
+     * Uses the redacted diagnostic shape for generic JSON serialization.
+     *
+     * @return array{hasOrder: bool, currencyId: int|null}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

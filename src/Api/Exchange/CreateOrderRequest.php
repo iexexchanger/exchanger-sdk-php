@@ -8,6 +8,7 @@ use IEXExchanger\Sdk\Config;
 use IEXExchanger\Sdk\Internal\Http\Executor;
 use IEXExchanger\Sdk\Internal\Http\JsonObjectMap;
 use InvalidArgumentException;
+use JsonSerializable;
 use SensitiveParameter;
 use stdClass;
 
@@ -17,7 +18,7 @@ use stdClass;
  * Dynamic field maps retain their JSON object form. File fields accept the opaque tokens
  * returned by the corresponding route-field upload operation.
  */
-final readonly class CreateOrderRequest
+final readonly class CreateOrderRequest implements JsonSerializable
 {
     /**
      * Combines pricing and optional customer inputs with a server-issued route snapshot.
@@ -43,19 +44,19 @@ final readonly class CreateOrderRequest
         #[SensitiveParameter] public QuoteRequest $quote,
         #[SensitiveParameter] public ?string $fromRequisite = null,
         #[SensitiveParameter] public ?string $toRequisite = null,
-        public ?RouteSnapshot $snapshot = null,
+        #[SensitiveParameter] public ?RouteSnapshot $snapshot = null,
         #[SensitiveParameter] public array|stdClass|null $fieldsIn = null,
         #[SensitiveParameter] public array|stdClass|null $fieldsOut = null,
         #[SensitiveParameter] public array|stdClass|null $directionFields = null,
         #[SensitiveParameter] public array|stdClass|null $userFields = null,
         #[SensitiveParameter] public array|stdClass|null $extraOut = null,
-        public ?string $outcomeAmount = null,
-        public ?string $receiveAmount = null,
+        #[SensitiveParameter] public ?string $outcomeAmount = null,
+        #[SensitiveParameter] public ?string $receiveAmount = null,
         #[SensitiveParameter] public ?string $incomeAccount = null,
         #[SensitiveParameter] public ?string $outcomeAccount = null,
-        public ?string $country = null,
+        #[SensitiveParameter] public ?string $country = null,
         #[SensitiveParameter] public ?array $handover = null,
-        public ?string $deviceType = null,
+        #[SensitiveParameter] public ?string $deviceType = null,
     ) {
         foreach ([$outcomeAmount, $receiveAmount] as $amount) {
             if ($amount !== null) {
@@ -137,5 +138,34 @@ final readonly class CreateOrderRequest
     public function toJson(int $maxBytes = Config::DEFAULT_MAX_REQUEST_BODY_BYTES): string
     {
         return Executor::encodeJson($this->toPayload($maxBytes), $maxBytes);
+    }
+
+    /**
+     * Exposes only routing and presence flags in ordinary object debugging.
+     *
+     * @return array{routeId: int|null, hasSnapshot: bool, hasDynamicFields: bool, hasHandover: bool}
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'routeId' => $this->quote->routeId,
+            'hasSnapshot' => $this->snapshot !== null,
+            'hasDynamicFields' => $this->fieldsIn !== null
+                || $this->fieldsOut !== null
+                || $this->directionFields !== null
+                || $this->userFields !== null
+                || $this->extraOut !== null,
+            'hasHandover' => $this->handover !== null,
+        ];
+    }
+
+    /**
+     * Keeps generic JSON diagnostics separate from the explicit wire body.
+     *
+     * @return array{routeId: int|null, hasSnapshot: bool, hasDynamicFields: bool, hasHandover: bool}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

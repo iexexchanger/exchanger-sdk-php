@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api\Verification;
 
 use IEXExchanger\Sdk\Config;
+use JsonSerializable;
+use SensitiveParameter;
 use stdClass;
 
 /**
  * Supplies the verification steps to submit against one existing exchange order.
  */
-final readonly class OrderVerificationSubmitRequest
+final readonly class OrderVerificationSubmitRequest implements JsonSerializable
 {
     /**
      * Selects the identity and card checks included in the submission.
@@ -19,8 +21,8 @@ final readonly class OrderVerificationSubmitRequest
      * @param CardVerificationCreateRequest|null $card
      */
     public function __construct(
-        public ?IdentityVerificationCreateRequest $identity = null,
-        public ?CardVerificationCreateRequest $card = null,
+        #[SensitiveParameter] public ?IdentityVerificationCreateRequest $identity = null,
+        #[SensitiveParameter] public ?CardVerificationCreateRequest $card = null,
     ) {
     }
 
@@ -38,5 +40,25 @@ final readonly class OrderVerificationSubmitRequest
             'identity' => $this->identity?->toPayload($maxBytes),
             'card' => $this->card?->toPayload(),
         ], static fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
+     * Shows selected checks without exposing either verification document.
+     *
+     * @return array{hasIdentity: bool, hasCard: bool}
+     */
+    public function __debugInfo(): array
+    {
+        return ['hasIdentity' => $this->identity !== null, 'hasCard' => $this->card !== null];
+    }
+
+    /**
+     * Uses the redacted diagnostic shape for generic JSON serialization.
+     *
+     * @return array{hasIdentity: bool, hasCard: bool}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

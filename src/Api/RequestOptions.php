@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api;
 
 use InvalidArgumentException;
+use JsonSerializable;
 use SensitiveParameter;
 
 /**
  * Controls locale, tracing, and the caller-owned key of a single API operation.
  * Locale availability is resolved by the exchanger installation.
  */
-final readonly class RequestOptions
+final readonly class RequestOptions implements JsonSerializable
 {
     /**
      * Validates optional headers without modifying their values.
@@ -25,7 +26,7 @@ final readonly class RequestOptions
     public function __construct(
         public ?string $locale = null,
         #[SensitiveParameter] public ?string $idempotencyKey = null,
-        public ?string $correlationId = null,
+        #[SensitiveParameter] public ?string $correlationId = null,
     ) {
         if ($locale !== null && (strlen($locale) > 64 || preg_match('/\A[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*\z/', $locale) !== 1)) {
             throw new InvalidArgumentException('The locale must be a non-empty locale identifier.');
@@ -54,7 +55,7 @@ final readonly class RequestOptions
     }
 
     /**
-     * Hides the operation key from routine object debugging while preserving public property access.
+     * Hides caller-controlled operation and trace identifiers from routine debugging.
      *
      * @return array{locale: string|null, idempotencyKey: string|null, correlationId: string|null}
      */
@@ -63,7 +64,17 @@ final readonly class RequestOptions
         return [
             'locale' => $this->locale,
             'idempotencyKey' => $this->idempotencyKey === null ? null : '[REDACTED]',
-            'correlationId' => $this->correlationId,
+            'correlationId' => $this->correlationId === null ? null : '[REDACTED]',
         ];
+    }
+
+    /**
+     * Keeps the caller-owned operation key out of generic JSON diagnostics.
+     *
+     * @return array{locale: string|null, idempotencyKey: string|null, correlationId: string|null}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

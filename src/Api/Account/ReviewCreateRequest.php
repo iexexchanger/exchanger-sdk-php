@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api\Account;
 
 use InvalidArgumentException;
+use JsonSerializable;
 use SensitiveParameter;
 
 /**
  * Supplies review text and identifies the reviewed order through exactly one reference.
  */
-final readonly class ReviewCreateRequest
+final readonly class ReviewCreateRequest implements JsonSerializable
 {
     /**
      * Binds the review to an order without converting its public identifier to a number.
@@ -79,5 +80,15 @@ final readonly class ReviewCreateRequest
             'rating' => $this->rating,
             'rateSpeed' => $this->rateSpeed,
         ];
+    }
+
+    /**
+     * Uses the existing redacted shape for generic JSON diagnostics.
+     *
+     * @return array{name: string, text: string, orderId: string, trackingId: string, rating: int|null, rateSpeed: int|null}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }
