@@ -126,6 +126,28 @@ if ($locale === 'oversized-chunked') {
     return;
 }
 
+if (in_array($locale, ['oversized-header-count', 'oversized-header-bytes', 'oversized-header-quick', 'oversized-header-many'], true)) {
+    header('X-Request-Id: req-'.$locale);
+    header('X-Correlation-Id: '.str_repeat('C', 300));
+    if ($locale !== 'oversized-header-bytes') {
+        $count = $locale === 'oversized-header-many' ? 4_990 : 300;
+        for ($index = 0; $index < $count; $index++) {
+            header('X-Count-'.$index.': accepted-size');
+        }
+    } else {
+        for ($index = 0; $index < 100; $index++) {
+            header('X-Wide-'.$index.': '.str_repeat('V', 700));
+        }
+    }
+
+    flush();
+    if ($locale !== 'oversized-header-quick') {
+        sleep(2);
+    }
+
+    return;
+}
+
 if ($locale === 'oversized-gzip-length' || $locale === 'compressed-gzip-chunked') {
     // This valid gzip member contains an empty DEFLATE payload and a large
     // filename header. It consumes wire bytes without producing JSON bytes.

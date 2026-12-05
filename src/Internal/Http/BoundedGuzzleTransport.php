@@ -32,6 +32,8 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
 {
     private GuzzleClient $client;
 
+    private BoundedCurlFactory $curlFactory;
+
     /**
      * Configures the default transport without changing signed request bytes.
      *
@@ -50,8 +52,24 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
 
         // Guzzle's automatic handler selection may fall back to PHP streams,
         // whose response-header buffering is outside the body-size limit.
-        $this->client = new GuzzleClient([
-            'handler' => HandlerStack::create(new CurlHandler()),
+        $this->curlFactory = new BoundedCurlFactory();
+        $curlHandler = new CurlHandler(['handle_factory' => $this->curlFactory]);
+        $guardedHandler = function (#[SensitiveParameter] RequestInterface $request, #[SensitiveParameter] array $options) use ($curlHandler) {
+            try {
+                return $curlHandler($request, $options);
+            } catch (Throwable $exception) {
+                // CurlHandler skips CurlFactory::release() if curl_exec() throws.
+                // Remove the request-local handle before the exception escapes.
+                $guard = $options['iex_response_header_guard'] ?? null;
+                if ($guard instanceof CurlHeaderGuard) {
+                    $this->curlFactory->discardAborted($guard);
+                }
+
+                throw $exception;
+            }
+        };
+        $clientOptions = [
+            'handler' => HandlerStack::create($guardedHandler),
             'connect_timeout' => $config->connectTimeoutSeconds,
             'timeout' => $config->timeoutSeconds,
             'allow_redirects' => false,
@@ -59,7 +77,14 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
             'debug' => false,
             'cookies' => false,
             'verify' => true,
-        ]);
+        ];
+        if (strncasecmp($config->origin, 'http://', 7) === 0) {
+            // An explicitly enabled loopback HTTP origin must not be routed
+            // through HTTP_PROXY or a proxy configured in the environment.
+            $clientOptions['proxy'] = '';
+        }
+
+        $this->client = new GuzzleClient($clientOptions);
     }
 
     /**
@@ -75,7 +100,9 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
     public function sendRequest(#[SensitiveParameter] RequestInterface $request): ResponseInterface
     {
         $sink = new BoundedResponseSink($this->config->maxResponseBytes);
+        $guard = new CurlHeaderGuard();
         $responseHead = null;
+        $responseHeadersExceeded = false;
         $headerLimitExceeded = false;
         $unsupportedEncoding = false;
 
@@ -88,9 +115,16 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
                 'allow_redirects' => false,
                 'http_errors' => false,
                 'decode_content' => false,
+                'iex_response_header_guard' => $guard,
                 'sink' => $sink,
-                'on_headers' => function (#[SensitiveParameter] ResponseInterface $response) use (&$responseHead, &$headerLimitExceeded, &$unsupportedEncoding): void {
+                'on_headers' => function (#[SensitiveParameter] ResponseInterface $response) use (&$responseHead, &$responseHeadersExceeded, &$headerLimitExceeded, &$unsupportedEncoding): void {
                     $responseHead = $response;
+                    if (ResponseHeaderBudget::exceeds($response->getHeaders())) {
+                        $responseHeadersExceeded = true;
+
+                        throw new RuntimeException('The API response headers exceed the client size limit.');
+                    }
+
                     if (self::contentLengthExceeds($response, $this->config->maxResponseBytes)) {
                         $headerLimitExceeded = true;
 
@@ -106,6 +140,17 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
             ]);
         } catch (Throwable $exception) {
             $sink->close();
+            if ($exception instanceof ResponseHeaderLimitExceeded) {
+                throw new ProtocolException('The API response headers exceed the client size limit.', $guard->metadata());
+            }
+
+            if ($responseHeadersExceeded && $responseHead instanceof ResponseInterface) {
+                throw new ProtocolException(
+                    'The API response headers exceed the client size limit.',
+                    ResponseHeaderBudget::rejectionMetadata($responseHead),
+                );
+            }
+
             if ($headerLimitExceeded || $sink->exceeded() || $unsupportedEncoding) {
                 $metadata = self::metadataFromHeaders($responseHead);
                 if ($metadata->httpStatus >= 300 && $metadata->httpStatus < 400) {

@@ -56,6 +56,13 @@ final readonly class ResponseDecoder
     {
         $status = $http->getStatusCode();
         $headers = $http->getHeaders();
+        if (ResponseHeaderBudget::exceeds($headers)) {
+            $metadata = ResponseHeaderBudget::rejectionMetadata($http);
+            $http->getBody()->close();
+
+            throw new ProtocolException('The API response headers exceed the client size limit.', $metadata);
+        }
+
         $retryAfter = $http->getHeader('Retry-After')[0] ?? null;
         $httpMetadata = new ResponseMetadata(
             httpStatus: $status,

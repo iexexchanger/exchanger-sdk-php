@@ -32,7 +32,7 @@ final readonly class Config
      * @param string $origin An HTTPS origin, with an optional port and trailing slash.
      * @param Credentials|null $credentials Required by the signed endpoint.
      * @param string|null $locale The default API response locale.
-     * @param bool $allowInsecureLoopback Allows HTTP on localhost, 127.0.0.1, or [::1].
+     * @param bool $allowInsecureLoopback Allows HTTP only on literal 127.0.0.0/8 or IPv6 ::1 hosts.
      * @param int $maxResponseBytes Maximum accepted response body size. The default transport enforces it on the raw entity during download.
      * @param int $timeoutSeconds Total timeout for the default Guzzle transport.
      * @param int $connectTimeoutSeconds Connection timeout for the default Guzzle transport.
@@ -72,12 +72,34 @@ final readonly class Config
 
         $scheme = strtolower($parts['scheme']);
         $host = strtolower($parts['host']);
-        $isLoopback = in_array($host, ['localhost', '127.0.0.1', '[::1]'], true);
+        $isLoopback = self::isLiteralLoopbackHost($host);
         if ($scheme !== 'https' && !($scheme === 'http' && $allowInsecureLoopback && $isLoopback)) {
             throw new InvalidArgumentException('The API origin must use HTTPS. HTTP requires an explicitly enabled loopback origin.');
         }
 
         $this->origin = rtrim($origin, '/');
         $this->requestOptions = new RequestOptions($locale);
+    }
+
+    /**
+     * Recognizes loopback IP literals without consulting DNS or a hostname resolver.
+     *
+     * @param string $host The parsed URL host, including brackets around an IPv6 literal.
+     * @return bool
+     */
+    private static function isLiteralLoopbackHost(string $host): bool
+    {
+        if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            return str_starts_with($host, '127.');
+        }
+
+        if (!str_starts_with($host, '[') || !str_ends_with($host, ']')) {
+            return false;
+        }
+
+        $address = substr($host, 1, -1);
+
+        return filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false
+            && inet_pton($address) === inet_pton('::1');
     }
 }

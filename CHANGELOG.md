@@ -2,6 +2,11 @@
 
 ## v0.1.0 — 2026-12-05
 
+- Stopped excessive response headers in the cURL callback before Guzzle builds the header map, and cleaned up aborted handles before another request.
+- Bypassed environment HTTP proxies for explicitly enabled literal loopback origins.
+- Rejected webhook event, webhook delivery, and order receipt pages above the server's 100-item maximum before hydrating items.
+- Limited opt-in HTTP origins to literal IPv4 or IPv6 loopback addresses; `localhost` can no longer resolve to a remote plaintext destination.
+- Rejected responses with more than 256 header fields or 64 KiB of parsed headers, and retained only bounded correlation diagnostics on header-limit errors.
 - Disabled automatic response decompression in the built-in transport, requested identity encoding, and rejected compressed responses before body download so the response byte limit covers raw transferred entity bytes.
 - Bounded opaque path identifiers before percent encoding, capped complete request paths before URL assembly, and hid rejected IDs from exception traces, preventing oversized caller input from exhausting a PHP worker or logs.
 - Rejected dot navigation segments before path signing so cURL cannot send a normalized path that differs from the signed bytes.

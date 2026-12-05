@@ -11,6 +11,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\HttpFactory;
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\Exception\TransportException;
+use IEXExchanger\Sdk\Api\RequestOptions;
 use IEXExchanger\Sdk\Client;
 use IEXExchanger\Sdk\Config;
 use IEXExchanger\Sdk\Credentials;
@@ -19,7 +20,9 @@ use IEXExchanger\Sdk\Internal\Http\BoundedGuzzleTransport;
 use IEXExchanger\Sdk\Internal\Http\Executor;
 use IEXExchanger\Sdk\Internal\Http\ResponseDecoder;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
+use ReflectionFunction;
 use RuntimeException;
 
 /**
@@ -69,7 +72,10 @@ final class DefaultGuzzleClientTest extends TestCase
         $handler = $client->getConfig('handler');
         self::assertInstanceOf(HandlerStack::class, $handler);
         $curlHandlerProperty = new ReflectionProperty(HandlerStack::class, 'handler');
-        self::assertInstanceOf(CurlHandler::class, $curlHandlerProperty->getValue($handler));
+        $guardedHandler = $curlHandlerProperty->getValue($handler);
+        self::assertInstanceOf(Closure::class, $guardedHandler);
+        $captured = (new ReflectionFunction($guardedHandler))->getStaticVariables();
+        self::assertInstanceOf(CurlHandler::class, $captured['curlHandler'] ?? null);
     }
 
     /**
@@ -145,6 +151,75 @@ PHP;
     }
 
     /**
+     * Keeps cURL's required debug callback from emitting signed headers.
+     */
+    public function testSignedRequestDoesNotEmitCurlDebugOutput(): void
+    {
+        $this->withServer(function (string $origin): void {
+            $script = <<<'PHP'
+require $argv[1];
+$client = new \IEXExchanger\Sdk\Client(new \IEXExchanger\Sdk\Config(
+    origin: $argv[2],
+    credentials: new \IEXExchanger\Sdk\Credentials('7|synthetic-loopback-token', 'synthetic-loopback-hmac-secret'),
+    allowInsecureLoopback: true,
+));
+$client->platform()->privatePing();
+fwrite(STDOUT, 'ok');
+PHP;
+            $process = proc_open([
+                PHP_BINARY,
+                '-r',
+                $script,
+                dirname(__DIR__, 2).'/vendor/autoload.php',
+                $origin,
+            ], [
+                0 => ['pipe', 'r'],
+                1 => ['pipe', 'w'],
+                2 => ['pipe', 'w'],
+            ], $pipes);
+            if (!is_resource($process)) {
+                throw new RuntimeException('The signed transport test process could not start.');
+            }
+
+            fclose($pipes[0]);
+            $output = stream_get_contents($pipes[1]);
+            $errorOutput = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+
+            self::assertSame(0, proc_close($process));
+            self::assertSame('ok', $output);
+            self::assertSame(0, strlen((string) $errorOutput), 'The default transport emitted cURL debug output.');
+        });
+    }
+
+    /**
+     * Keeps an explicitly enabled HTTP loopback request off environment proxies.
+     */
+    public function testLoopbackOriginIgnoresHttpProxyEnvironment(): void
+    {
+        $previousProxy = getenv('HTTP_PROXY');
+        $previousNoProxy = getenv('NO_PROXY');
+
+        try {
+            putenv('HTTP_PROXY=http://127.0.0.1:1');
+            putenv('NO_PROXY=');
+
+            $this->withServer(function (string $origin): void {
+                $client = new Client(new Config($origin, allowInsecureLoopback: true));
+                self::assertSame('Local Transport', $client->platform()->ping()->result->siteName);
+
+                $uppercaseScheme = 'HTTP://'.substr($origin, 7);
+                $client = new Client(new Config($uppercaseScheme, allowInsecureLoopback: true));
+                self::assertSame('Local Transport', $client->platform()->ping()->result->siteName);
+            });
+        } finally {
+            $previousProxy === false ? putenv('HTTP_PROXY') : putenv('HTTP_PROXY='.$previousProxy);
+            $previousNoProxy === false ? putenv('NO_PROXY') : putenv('NO_PROXY='.$previousNoProxy);
+        }
+    }
+
+    /**
      * Rejects a known oversized body as soon as its headers arrive.
      */
     public function testOversizedContentLengthStopsBeforeTheBody(): void
@@ -212,6 +287,29 @@ PHP;
     }
 
     /**
+     * Reuses the same transport after an early header callback interrupts cURL.
+     */
+    public function testHeaderAbortDoesNotPoisonTheNextRequest(): void
+    {
+        $this->withServer(function (string $origin): void {
+            $client = new Client(new Config(
+                origin: $origin,
+                locale: 'en',
+                allowInsecureLoopback: true,
+            ));
+
+            try {
+                $client->platform()->ping(new RequestOptions(locale: 'oversized-header-quick'));
+                self::fail('The oversized response headers must be rejected.');
+            } catch (ProtocolException $exception) {
+                self::assertSame('The API response headers exceed the client size limit.', $exception->getMessage());
+            }
+
+            self::assertSame('Local Transport', $client->platform()->ping()->result->siteName);
+        });
+    }
+
+    /**
      * Refuses a chunked gzip entity at its headers before its delayed body.
      */
     public function testCompressedChunkedResponseStopsBeforeBodyDownload(): void
@@ -257,6 +355,38 @@ PHP;
                 self::assertSame(200, $exception->metadata->httpStatus);
                 self::assertSame('req-oversized-gzip-length', $exception->metadata->requestId);
                 self::assertSame('The API response body exceeds the client size limit.', $exception->getMessage());
+            }
+        });
+    }
+
+    /**
+     * Rejects excessive parsed headers before downloading the delayed body.
+     *
+     * @param string $locale
+     */
+    #[TestWith(['oversized-header-count'])]
+    #[TestWith(['oversized-header-bytes'])]
+    #[TestWith(['oversized-header-many'])]
+    public function testOversizedResponseHeadersStopBeforeBodyDownload(string $locale): void
+    {
+        $this->withServer(function (string $origin) use ($locale): void {
+            $client = new Client(new Config(
+                origin: $origin,
+                locale: 'en',
+                allowInsecureLoopback: true,
+                maxResponseBytes: 64,
+                timeoutSeconds: 1,
+            ));
+
+            try {
+                $client->platform()->ping(new RequestOptions(locale: $locale));
+                self::fail('The oversized response headers must be rejected before the delayed body.');
+            } catch (ProtocolException $exception) {
+                self::assertSame(200, $exception->metadata->httpStatus);
+                self::assertSame('req-'.$locale, $exception->metadata->requestId);
+                self::assertNull($exception->metadata->correlationId);
+                self::assertCount(1, $exception->metadata->headers);
+                self::assertSame('The API response headers exceed the client size limit.', $exception->getMessage());
             }
         });
     }

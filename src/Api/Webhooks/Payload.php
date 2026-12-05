@@ -148,15 +148,21 @@ final readonly class Payload
      * @param string $field
      * @param callable(mixed, ResponseMetadata): T $decode
      * @param bool $optional Whether an absent list is allowed.
+     * @param int|null $maxItems Maximum items accepted in a page, when applicable.
      * @return list<T>
      */
-    public function items(string $field, callable $decode, bool $optional = false): array
+    public function items(string $field, callable $decode, bool $optional = false, ?int $maxItems = null): array
     {
         if ($optional && $this->get($field) === null) {
             return [];
         }
 
-        return array_map(fn (mixed $item) => $decode($item, $this->metadata), $this->list($field));
+        $items = $this->list($field);
+        if ($maxItems !== null && count($items) > $maxItems) {
+            throw $this->invalid($field.' page size');
+        }
+
+        return array_map(fn (mixed $item) => $decode($item, $this->metadata), $items);
     }
 
     /**
