@@ -6,11 +6,16 @@ namespace IEXExchanger\Sdk\Tests\Contract;
 
 use GuzzleHttp\Psr7\HttpFactory;
 use GuzzleHttp\Psr7\Response as HttpResponse;
+use IEXExchanger\Sdk\Api\Account\ReviewCreateRequest;
 use IEXExchanger\Sdk\Api\Exchange\CreateOrderRequest;
+use IEXExchanger\Sdk\Api\Exchange\PaymentInstructions;
 use IEXExchanger\Sdk\Api\Exchange\QuoteRequest;
+use IEXExchanger\Sdk\Api\Exception\ApiException;
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\Exception\TransportException;
 use IEXExchanger\Sdk\Api\Partner\PartnerPayoutCreateRequest;
+use IEXExchanger\Sdk\Api\RequestOptions;
+use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Api\Upload;
 use IEXExchanger\Sdk\Api\Webhooks\Endpoint;
 use IEXExchanger\Sdk\Api\Webhooks\EndpointResult;
@@ -29,7 +34,7 @@ use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 
 /**
- * Prevents reusable API and webhook secrets from leaking through object export.
+ * Prevents credentials and customer data from leaking through common diagnostics.
  */
 final class SecretRedactionTest extends TestCase
 {
@@ -82,6 +87,171 @@ final class SecretRedactionTest extends TestCase
                 ini_set('zend.exception_ignore_args', $previous);
             }
         }
+    }
+
+    /**
+     * Discards raw result, header, and metadata arguments after a typed response fails hydration.
+     */
+    public function testMalformedTypedResponseDoesNotExposePrivateDataInExceptionTrace(): void
+    {
+        $account = 'payment-account-trace-canary';
+        $header = 'response-header-trace-canary';
+        $filter = 'metadata-filter-trace-canary';
+        $body = json_encode([
+            'state' => 0,
+            'message' => 'OK',
+            'meta' => [
+                'request_id' => 'trace-request',
+                'correlation_id' => 'trace-correlation',
+                'timestamp' => '2026-12-05T14:00:00+04:00',
+                'filters' => ['account' => $filter],
+            ],
+            'result' => [
+                'tracking_id' => 'order-example',
+                'status' => 'awaiting_payment',
+                'mode' => 'requisites',
+                'details' => ['account' => $account, 'fields' => []],
+                'amount' => 'invalid-decimal',
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            try {
+                (new ResponseDecoder())->decode(
+                    new HttpResponse(200, ['X-Private-Diagnostic' => $header], $body),
+                    PaymentInstructions::fromPayload(...),
+                );
+                self::fail('Malformed payment instructions must be rejected.');
+            } catch (ProtocolException $exception) {
+                self::assertStringContainsString('amount', $exception->getMessage());
+                self::assertNull($exception->getPrevious());
+
+                $trace = print_r($exception->getTrace(), true);
+                self::assertStringNotContainsString($account, $trace);
+                self::assertStringNotContainsString($header, $trace);
+                self::assertStringNotContainsString($filter, $trace);
+            }
+        } finally {
+            if ($previous !== false) {
+                ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
+    }
+
+    /**
+     * Keeps durable write identifiers out of validation traces and ordinary debug output.
+     */
+    public function testIdempotencyKeyIsRedactedFromValidationTraceAndDebugOutput(): void
+    {
+        $validKey = 'durable-key-debug-canary';
+        $invalidKey = 'durable-key-trace-canary!';
+        $options = new RequestOptions(idempotencyKey: $validKey);
+
+        self::assertSame($validKey, $options->idempotencyKey);
+        self::assertStringNotContainsString($validKey, print_r($options, true));
+
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            foreach ([
+                static fn () => new RequestOptions(idempotencyKey: $invalidKey),
+                static fn () => $options->withIdempotencyKey($invalidKey),
+            ] as $createInvalidOptions) {
+                try {
+                    $createInvalidOptions();
+                    self::fail('An invalid idempotency key must be rejected.');
+                } catch (InvalidArgumentException $exception) {
+                    self::assertStringNotContainsString($invalidKey, print_r($exception->getTrace(), true));
+                }
+            }
+        } finally {
+            if ($previous !== false) {
+                ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
+    }
+
+    /**
+     * Keeps submitted review content private across validation, transport, and debug paths.
+     */
+    public function testReviewContentIsRedactedFromValidationTransportAndDebugOutput(): void
+    {
+        $name = 'review-name-trace-canary';
+        $text = 'review-text-trace-canary';
+        $review = new ReviewCreateRequest($name, $text, trackingId: 'order-example');
+
+        self::assertSame($name, $review->name);
+        self::assertSame($text, $review->text);
+        self::assertStringNotContainsString($name, print_r($review, true));
+        self::assertStringNotContainsString($text, print_r($review, true));
+
+        $transport = new class () implements ClientInterface {
+            /**
+             * Simulates a failure after request assembly and signing.
+             *
+             * @param RequestInterface $request
+             * @return ResponseInterface
+             */
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                throw new class ('synthetic connection failure') extends RuntimeException implements ClientExceptionInterface {
+                };
+            }
+        };
+        $client = new Client(
+            new Config('https://example.test', new Credentials('1|synthetic-token', 'synthetic-hmac-secret')),
+            $transport,
+            new HttpFactory(),
+        );
+
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            try {
+                new ReviewCreateRequest($name, $text);
+                self::fail('A review without an order reference must be rejected.');
+            } catch (InvalidArgumentException $exception) {
+                $trace = print_r($exception->getTrace(), true);
+                self::assertStringNotContainsString($name, $trace);
+                self::assertStringNotContainsString($text, $trace);
+            }
+
+            try {
+                $client->account()->createReview($review);
+                self::fail('The synthetic transport must fail.');
+            } catch (TransportException $exception) {
+                $trace = print_r($exception->getTrace(), true);
+                self::assertStringNotContainsString($name, $trace);
+                self::assertStringNotContainsString($text, $trace);
+            }
+        } finally {
+            if ($previous !== false) {
+                ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
+    }
+
+    /**
+     * Preserves exact server text through explicit accessors while keeping diagnostics printable.
+     */
+    public function testApiExceptionEscapesControlCharactersInDiagnostics(): void
+    {
+        $localizedMessage = "Ошибка\r\n\x1B[31mmessage";
+        $errorCode = "invalid\r\n\x1B[31mcode";
+        $exception = new ApiException($localizedMessage, $errorCode, null, new ResponseMetadata(400, []));
+
+        self::assertSame($localizedMessage, $exception->localizedMessage());
+        self::assertSame($errorCode, $exception->rawErrorCode());
+        self::assertStringContainsString('Ошибка', $exception->getMessage());
+
+        foreach ([$exception->getMessage(), $exception->errorCode] as $diagnostic) {
+            self::assertStringNotContainsString("\r", $diagnostic);
+            self::assertStringNotContainsString("\n", $diagnostic);
+            self::assertStringNotContainsString("\x1B", $diagnostic);
+        }
+
+        $trace = print_r($exception->getTrace(), true);
+        self::assertStringNotContainsString($localizedMessage, $trace);
+        self::assertStringNotContainsString($errorCode, $trace);
     }
 
     /**

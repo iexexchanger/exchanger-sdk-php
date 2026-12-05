@@ -6,6 +6,7 @@ namespace IEXExchanger\Sdk\Api\Exception;
 
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use RuntimeException;
+use SensitiveParameter;
 
 /**
  * Reports an HTTP response that cannot be interpreted as a valid API response.
@@ -19,7 +20,7 @@ final class ProtocolException extends RuntimeException
      * @param string $message
      * @param ResponseMetadata $metadata
      */
-    public function __construct(string $message, public readonly ResponseMetadata $metadata)
+    public function __construct(string $message, #[SensitiveParameter] public readonly ResponseMetadata $metadata)
     {
         parent::__construct($message, $metadata->httpStatus);
     }

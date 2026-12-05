@@ -35,7 +35,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<list<PaymentSystem>>
      */
-    public function paymentSystems(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
+    public function paymentSystems(#[SensitiveParameter] array $query = [], #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -58,7 +58,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<list<ExchangeRoute>>
      */
-    public function routes(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
+    public function routes(#[SensitiveParameter] array $query = [], #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -81,7 +81,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<ExchangeRoute>
      */
-    public function route(int $routeId, ?RequestOptions $options = null): Response
+    public function route(int $routeId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -99,7 +99,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<RouteDetail>
      */
-    public function routeDetailsBySelector(#[SensitiveParameter] array $selector, ?RequestOptions $options = null): Response
+    public function routeDetailsBySelector(#[SensitiveParameter] array $selector, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -118,7 +118,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<RouteDetail>
      */
-    public function routeDetails(int $routeId, ?RequestOptions $options = null): Response
+    public function routeDetails(int $routeId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -136,7 +136,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<RouteCapabilities>
      */
-    public function routeCapabilities(int $routeId, ?RequestOptions $options = null): Response
+    public function routeCapabilities(int $routeId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -158,7 +158,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<RouteDetail>
      */
-    public function routeDetailsByCurrencyIds(int $fromCurrencyId, int $toCurrencyId, ?RequestOptions $options = null): Response
+    public function routeDetailsByCurrencyIds(int $fromCurrencyId, int $toCurrencyId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -177,7 +177,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<RouteCapabilities>
      */
-    public function routeCapabilitiesByCurrencyIds(int $fromCurrencyId, int $toCurrencyId, ?RequestOptions $options = null): Response
+    public function routeCapabilitiesByCurrencyIds(int $fromCurrencyId, int $toCurrencyId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -198,7 +198,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<QuoteResult>
      */
-    public function quote(QuoteRequest $input, ?RequestOptions $options = null): Response
+    public function quote(QuoteRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -217,7 +217,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<Simulation>
      */
-    public function simulate(#[SensitiveParameter] CreateOrderRequest $input, ?RequestOptions $options = null): Response
+    public function simulate(#[SensitiveParameter] CreateOrderRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -244,7 +244,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<FieldUpload>
      */
-    public function uploadRouteFieldFile(int $routeId, string $group, int $fieldId, #[SensitiveParameter] Upload $file, ?RequestOptions $options = null): Response
+    public function uploadRouteFieldFile(int $routeId, string $group, int $fieldId, #[SensitiveParameter] Upload $file, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         if (!in_array($group, ['in', 'out', 'direction', 'user'], true)) {
             throw new InvalidArgumentException('The field group is not supported by the exchange API.');

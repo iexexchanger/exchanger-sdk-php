@@ -63,7 +63,7 @@ final readonly class Endpoint
      * @param ResponseMetadata $metadata
      * @return self
      */
-    public static function fromPayload(#[SensitiveParameter] mixed $payload, ResponseMetadata $metadata): self
+    public static function fromPayload(#[SensitiveParameter] mixed $payload, #[SensitiveParameter] ResponseMetadata $metadata): self
     {
         $data = new Payload($payload, $metadata);
 

@@ -2,6 +2,9 @@
 
 ## v0.1.0 — 2026-12-05
 
+- Removed raw typed-result and metadata arguments from malformed-response exception traces, including payment, account, and webhook hydration failures.
+- Redacted idempotency keys and customer review content from validation and transport traces and ordinary object debugging.
+- Escaped and bounded control-bearing API error messages and codes in routine exception diagnostics while providing explicit access to the exact server values.
 - Limited outgoing JSON to a configurable 4 MiB by default, with bounded structured-input preflight and exact-byte checks; rejected custom serializers that could expand after preflight.
 - Limited multipart file contents to a configurable 64 MiB by default and streamed the wire body through temporary storage, preserving file-only signatures and valid 50 MB route-field uploads under a 128 MiB PHP memory limit.
 - Redacted raw webhook receipt payloads and sensitive order, payout, file, and query inputs from exception trace arguments.

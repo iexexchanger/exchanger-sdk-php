@@ -7,6 +7,7 @@ namespace IEXExchanger\Sdk\Internal\Http;
 use Closure;
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
+use SensitiveParameter;
 use stdClass;
 
 /**
@@ -22,7 +23,7 @@ final readonly class Payload
      * @param stdClass $fields
      * @param ResponseMetadata $metadata
      */
-    private function __construct(private stdClass $fields, private ResponseMetadata $metadata)
+    private function __construct(#[SensitiveParameter] private stdClass $fields, #[SensitiveParameter] private ResponseMetadata $metadata)
     {
     }
 
@@ -35,7 +36,7 @@ final readonly class Payload
      *
      * @throws ProtocolException If the value is not an object.
      */
-    public static function read(mixed $value, ResponseMetadata $metadata): self
+    public static function read(#[SensitiveParameter] mixed $value, #[SensitiveParameter] ResponseMetadata $metadata): self
     {
         if (! $value instanceof stdClass) {
             throw new ProtocolException('Expected an API result object.', $metadata);
@@ -54,7 +55,7 @@ final readonly class Payload
      */
     public static function fieldDecoder(string $key, callable $decode): Closure
     {
-        return static fn (mixed $value, ResponseMetadata $metadata): mixed => $decode(
+        return static fn (#[SensitiveParameter] mixed $value, #[SensitiveParameter] ResponseMetadata $metadata): mixed => $decode(
             self::read($value, $metadata)->value($key),
             $metadata,
         );
@@ -70,7 +71,7 @@ final readonly class Payload
      */
     public static function listDecoder(callable $decode, ?string $key = null): Closure
     {
-        return static fn (mixed $value, ResponseMetadata $metadata): array => $key === null
+        return static fn (#[SensitiveParameter] mixed $value, #[SensitiveParameter] ResponseMetadata $metadata): array => $key === null
             ? self::mapItems($value, $metadata, $decode)
             : self::read($value, $metadata)->map($key, $decode);
     }
@@ -86,7 +87,7 @@ final readonly class Payload
      *
      * @throws ProtocolException If the value is not a list or an item is malformed.
      */
-    public static function mapItems(mixed $value, ResponseMetadata $metadata, callable $decode): array
+    public static function mapItems(#[SensitiveParameter] mixed $value, #[SensitiveParameter] ResponseMetadata $metadata, callable $decode): array
     {
         if (! is_array($value) || ! array_is_list($value)) {
             throw new ProtocolException('Expected an API result list.', $metadata);

@@ -68,7 +68,7 @@ final readonly class Executor
     public function get(
         string $path,
         bool $signed,
-        ?RequestOptions $options,
+        #[SensitiveParameter] ?RequestOptions $options,
         callable $decodeResult,
         #[SensitiveParameter] array $query = [],
     ): Response {
@@ -100,7 +100,7 @@ final readonly class Executor
         string $method,
         string $path,
         bool $signed,
-        ?RequestOptions $options,
+        #[SensitiveParameter] ?RequestOptions $options,
         callable $decodeResult,
         #[SensitiveParameter] array $query = [],
         #[SensitiveParameter] array|object|string|null $body = null,

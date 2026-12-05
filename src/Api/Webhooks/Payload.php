@@ -24,7 +24,7 @@ final readonly class Payload
      *
      * @throws ProtocolException If the payload is not an object.
      */
-    public function __construct(#[SensitiveParameter] mixed $value, private ResponseMetadata $metadata)
+    public function __construct(#[SensitiveParameter] mixed $value, #[SensitiveParameter] private ResponseMetadata $metadata)
     {
         if (!$value instanceof stdClass) {
             throw $this->invalid('object');

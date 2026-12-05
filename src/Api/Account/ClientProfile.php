@@ -6,6 +6,7 @@ namespace IEXExchanger\Sdk\Api\Account;
 
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Internal\Http\Payload;
+use SensitiveParameter;
 
 /**
  * Reports the authenticated client and the balance and token data permitted by the current credentials.
@@ -53,7 +54,7 @@ final readonly class ClientProfile
      * @param ResponseMetadata $metadata
      * @return self
      */
-    public static function fromPayload(mixed $value, ResponseMetadata $metadata): self
+    public static function fromPayload(#[SensitiveParameter] mixed $value, #[SensitiveParameter] ResponseMetadata $metadata): self
     {
         $payload = Payload::read($value, $metadata);
 

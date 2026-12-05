@@ -32,7 +32,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<PartnerProfile>
      */
-    public function profile(?RequestOptions $options = null): Response
+    public function profile(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get('/private/partner', true, $options, PartnerProfile::fromPayload(...));
     }
@@ -43,7 +43,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<PartnerStatistics>
      */
-    public function statistics(?RequestOptions $options = null): Response
+    public function statistics(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/partner/statistics',
@@ -60,7 +60,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<list<PartnerReferral>>
      */
-    public function referrals(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
+    public function referrals(#[SensitiveParameter] array $query = [], #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -79,7 +79,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<list<PartnerExchange>>
      */
-    public function exchanges(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
+    public function exchanges(#[SensitiveParameter] array $query = [], #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -97,7 +97,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<PayoutMethods>
      */
-    public function payoutMethods(?RequestOptions $options = null): Response
+    public function payoutMethods(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/partner/payout-methods',
@@ -114,7 +114,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<list<PartnerPayout>>
      */
-    public function payouts(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
+    public function payouts(#[SensitiveParameter] array $query = [], #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -133,7 +133,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<PayoutReceipt>
      */
-    public function payout(int $payoutId, ?RequestOptions $options = null): Response
+    public function payout(int $payoutId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/partner/payouts/'.rawurlencode((string) $payoutId),
@@ -150,7 +150,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<PayoutPreview>
      */
-    public function previewPayout(#[SensitiveParameter] PartnerPayoutCreateRequest $input, ?RequestOptions $options = null): Response
+    public function previewPayout(#[SensitiveParameter] PartnerPayoutCreateRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -173,8 +173,8 @@ final readonly class PartnerClient
      */
     public function createPayout(
         #[SensitiveParameter] PartnerPayoutCreateRequest $input,
-        string $idempotencyKey,
-        ?RequestOptions $options = null,
+        #[SensitiveParameter] string $idempotencyKey,
+        #[SensitiveParameter] ?RequestOptions $options = null,
     ): Response {
         return $this->executor->request(
             'POST',

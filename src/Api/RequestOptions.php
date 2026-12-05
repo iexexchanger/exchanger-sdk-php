@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api;
 
 use InvalidArgumentException;
+use SensitiveParameter;
 
 /**
  * Controls locale, tracing, and the caller-owned key of a single API operation.
@@ -23,7 +24,7 @@ final readonly class RequestOptions
      */
     public function __construct(
         public ?string $locale = null,
-        public ?string $idempotencyKey = null,
+        #[SensitiveParameter] public ?string $idempotencyKey = null,
         public ?string $correlationId = null,
     ) {
         if ($locale !== null && (strlen($locale) > 64 || preg_match('/\A[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*\z/', $locale) !== 1)) {
@@ -47,8 +48,22 @@ final readonly class RequestOptions
      *
      * @throws InvalidArgumentException If the key does not match the API contract.
      */
-    public function withIdempotencyKey(string $key): self
+    public function withIdempotencyKey(#[SensitiveParameter] string $key): self
     {
         return new self($this->locale, $key, $this->correlationId);
+    }
+
+    /**
+     * Hides the operation key from routine object debugging while preserving public property access.
+     *
+     * @return array{locale: string|null, idempotencyKey: string|null, correlationId: string|null}
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'locale' => $this->locale,
+            'idempotencyKey' => $this->idempotencyKey === null ? null : '[REDACTED]',
+            'correlationId' => $this->correlationId,
+        ];
     }
 }

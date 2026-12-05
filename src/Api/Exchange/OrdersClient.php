@@ -34,7 +34,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<list<OrderStatusDictionaryItem>>
      */
-    public function publicStatuses(?RequestOptions $options = null): Response
+    public function publicStatuses(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -55,7 +55,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<list<OrderStatusDictionaryItem>>
      */
-    public function privateStatuses(?RequestOptions $options = null): Response
+    public function privateStatuses(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -77,7 +77,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<list<Order>>
      */
-    public function list(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
+    public function list(#[SensitiveParameter] array $query = [], #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -100,7 +100,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Order>
      */
-    public function getAccountOrder(string|int $order, ?RequestOptions $options = null): Response
+    public function getAccountOrder(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -120,7 +120,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Preflight>
      */
-    public function preflight(#[SensitiveParameter] CreateOrderRequest $input, ?RequestOptions $options = null): Response
+    public function preflight(#[SensitiveParameter] CreateOrderRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -147,8 +147,8 @@ final readonly class OrdersClient
      */
     public function create(
         #[SensitiveParameter] CreateOrderRequest|string $input,
-        string $idempotencyKey,
-        ?RequestOptions $options = null,
+        #[SensitiveParameter] string $idempotencyKey,
+        #[SensitiveParameter] ?RequestOptions $options = null,
     ): Response {
         $options = ($options ?? new RequestOptions())->withIdempotencyKey($idempotencyKey);
         $body = $input instanceof CreateOrderRequest ? $input->toPayload() : $input;
@@ -173,7 +173,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Order>
      */
-    public function get(string|int $order, ?RequestOptions $options = null): Response
+    public function get(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -191,7 +191,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Order>
      */
-    public function cancelByDelete(string|int $order, ?RequestOptions $options = null): Response
+    public function cancelByDelete(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'DELETE',
@@ -212,7 +212,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<OrderStatus>
      */
-    public function status(string|int $order, ?RequestOptions $options = null): Response
+    public function status(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -230,7 +230,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<OrderActions>
      */
-    public function actions(string|int $order, ?RequestOptions $options = null): Response
+    public function actions(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -255,7 +255,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Order>
      */
-    public function confirm(string|int $order, string $type, #[SensitiveParameter] ?string $incomeCode = null, ?RequestOptions $options = null): Response
+    public function confirm(string|int $order, string $type, #[SensitiveParameter] ?string $incomeCode = null, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         if (!in_array($type, ['paid', 'unpaid'], true)) {
             throw new InvalidArgumentException('The payment confirmation must be paid or unpaid.');
@@ -286,7 +286,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Order>
      */
-    public function cancel(string|int $order, ?RequestOptions $options = null): Response
+    public function cancel(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -307,7 +307,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<PaymentInstructions>
      */
-    public function paymentInstructions(string|int $order, ?RequestOptions $options = null): Response
+    public function paymentInstructions(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -330,7 +330,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<PaymentInstructions>
      */
-    public function preparePaymentInstructions(string|int $order, ?RequestOptions $options = null): Response
+    public function preparePaymentInstructions(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -351,7 +351,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<OrderStatusSummary>
      */
-    public function statusSummary(string|int $order, ?RequestOptions $options = null): Response
+    public function statusSummary(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -369,7 +369,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<PaymentStatus>
      */
-    public function paymentStatus(string|int $order, ?RequestOptions $options = null): Response
+    public function paymentStatus(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -389,7 +389,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<ReceiptPage>
      */
-    public function receipts(string|int $order, ?int $afterId = null, ?int $limit = null, ?RequestOptions $options = null): Response
+    public function receipts(string|int $order, ?int $afterId = null, ?int $limit = null, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -415,7 +415,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Receipt>
      */
-    public function attachReceipt(string|int $order, #[SensitiveParameter] Upload $file, string $idempotencyKey, ?RequestOptions $options = null): Response
+    public function attachReceipt(string|int $order, #[SensitiveParameter] Upload $file, #[SensitiveParameter] string $idempotencyKey, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         $options = ($options ?? new RequestOptions())->withIdempotencyKey($idempotencyKey);
 

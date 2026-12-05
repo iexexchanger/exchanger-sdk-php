@@ -34,7 +34,7 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<VerificationRequirements>
      */
-    public function requirements(?VerificationQuery $query = null, ?RequestOptions $options = null): Response
+    public function requirements(?VerificationQuery $query = null, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -52,7 +52,7 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<IdentityRequirements>
      */
-    public function identityRequirements(?RequestOptions $options = null): Response
+    public function identityRequirements(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/verifications/identity',
@@ -71,7 +71,7 @@ final readonly class VerificationClient
      */
     public function createIdentity(
         #[SensitiveParameter] IdentityVerificationCreateRequest $input,
-        ?RequestOptions $options = null,
+        #[SensitiveParameter] ?RequestOptions $options = null,
     ): Response {
         return $this->executor->request(
             'POST',
@@ -90,7 +90,7 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<IdentityVerification>
      */
-    public function identity(string|int $verification, ?RequestOptions $options = null): Response
+    public function identity(string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/verifications/identity/'.rawurlencode((string) $verification),
@@ -107,7 +107,7 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<VerificationActions>
      */
-    public function identityActions(string|int $verification, ?RequestOptions $options = null): Response
+    public function identityActions(string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/verifications/identity/'.rawurlencode((string) $verification).'/actions',
@@ -126,7 +126,7 @@ final readonly class VerificationClient
      */
     public function createCard(
         #[SensitiveParameter] CardVerificationCreateRequest $input,
-        ?RequestOptions $options = null,
+        #[SensitiveParameter] ?RequestOptions $options = null,
     ): Response {
         return $this->executor->request(
             'POST',
@@ -145,7 +145,7 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<CardVerification>
      */
-    public function card(string|int $verification, ?RequestOptions $options = null): Response
+    public function card(string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/verifications/cards/'.rawurlencode((string) $verification),
@@ -162,7 +162,7 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<VerificationActions>
      */
-    public function cardActions(string|int $verification, ?RequestOptions $options = null): Response
+    public function cardActions(string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/verifications/cards/'.rawurlencode((string) $verification).'/actions',
@@ -179,7 +179,7 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<VerificationRequirements>
      */
-    public function forOrder(string|int $order, ?RequestOptions $options = null): Response
+    public function forOrder(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/exchange/orders/'.rawurlencode((string) $order).'/verifications',
@@ -200,7 +200,7 @@ final readonly class VerificationClient
     public function submitForOrder(
         string|int $order,
         #[SensitiveParameter] OrderVerificationSubmitRequest $input,
-        ?RequestOptions $options = null,
+        #[SensitiveParameter] ?RequestOptions $options = null,
     ): Response {
         return $this->executor->request(
             'POST',
@@ -219,7 +219,7 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<UploadIntent>
      */
-    public function createUploadIntent(UploadIntentCreateRequest $input, ?RequestOptions $options = null): Response
+    public function createUploadIntent(UploadIntentCreateRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -238,7 +238,7 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<UploadIntent>
      */
-    public function uploadIntent(string $intent, ?RequestOptions $options = null): Response
+    public function uploadIntent(string $intent, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/files/upload-intents/'.rawurlencode((string) $intent),
@@ -259,7 +259,7 @@ final readonly class VerificationClient
     public function commitUploadIntent(
         string $intent,
         #[SensitiveParameter] Upload $file,
-        ?RequestOptions $options = null,
+        #[SensitiveParameter] ?RequestOptions $options = null,
     ): Response {
         return $this->executor->request(
             'POST',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api\Account;
 
 use InvalidArgumentException;
+use SensitiveParameter;
 
 /**
  * Supplies review text and identifies the reviewed order through exactly one reference.
@@ -24,10 +25,10 @@ final readonly class ReviewCreateRequest
      * @throws InvalidArgumentException If both order references are supplied or both are absent.
      */
     public function __construct(
-        public string $name,
-        public string $text,
-        public string|int|null $orderId = null,
-        public ?string $trackingId = null,
+        #[SensitiveParameter] public string $name,
+        #[SensitiveParameter] public string $text,
+        #[SensitiveParameter] public string|int|null $orderId = null,
+        #[SensitiveParameter] public ?string $trackingId = null,
         public ?int $rating = null,
         public ?int $rateSpeed = null,
     ) {
@@ -61,5 +62,22 @@ final readonly class ReviewCreateRequest
         }
 
         return $payload;
+    }
+
+    /**
+     * Omits customer text and order references from routine object debugging.
+     *
+     * @return array{name: string, text: string, orderId: string, trackingId: string, rating: int|null, rateSpeed: int|null}
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'name' => '[REDACTED]',
+            'text' => '[REDACTED]',
+            'orderId' => '[REDACTED]',
+            'trackingId' => '[REDACTED]',
+            'rating' => $this->rating,
+            'rateSpeed' => $this->rateSpeed,
+        ];
     }
 }

@@ -6,6 +6,7 @@ namespace IEXExchanger\Sdk\Api\Account;
 
 use IEXExchanger\Sdk\Api\RequestOptions;
 use IEXExchanger\Sdk\Api\Response;
+use SensitiveParameter;
 use IEXExchanger\Sdk\Internal\Http\Executor;
 use IEXExchanger\Sdk\Internal\Http\Payload;
 
@@ -31,7 +32,7 @@ final readonly class AccountClient
      * @param RequestOptions|null $options
      * @return Response<ClientProfile>
      */
-    public function profile(?RequestOptions $options = null): Response
+    public function profile(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get('/private/client', true, $options, ClientProfile::fromPayload(...));
     }
@@ -43,7 +44,7 @@ final readonly class AccountClient
      * @param RequestOptions|null $options
      * @return Response<list<Review>>
      */
-    public function reviews(array $query = [], ?RequestOptions $options = null): Response
+    public function reviews(#[SensitiveParameter] array $query = [], #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -62,7 +63,7 @@ final readonly class AccountClient
      * @param RequestOptions|null $options
      * @return Response<Review>
      */
-    public function createReview(ReviewCreateRequest $input, ?RequestOptions $options = null): Response
+    public function createReview(#[SensitiveParameter] ReviewCreateRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',

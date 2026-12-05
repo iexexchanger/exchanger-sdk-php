@@ -9,6 +9,7 @@ use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\Exception\TransportException;
 use IEXExchanger\Sdk\Api\RequestOptions;
 use IEXExchanger\Sdk\Api\Response;
+use SensitiveParameter;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Internal\Http\Executor;
 use IEXExchanger\Sdk\Internal\Http\Payload;
@@ -41,7 +42,7 @@ final readonly class PlatformClient
      * @throws ProtocolException If the response does not match the ping contract.
      * @throws TransportException If the HTTP exchange fails.
      */
-    public function ping(?RequestOptions $options = null): Response
+    public function ping(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get('/ping', false, $options, PingResult::fromPayload(...));
     }
@@ -57,7 +58,7 @@ final readonly class PlatformClient
      * @throws ProtocolException If the response does not match the ping contract.
      * @throws TransportException If the HTTP exchange fails.
      */
-    public function privatePing(?RequestOptions $options = null): Response
+    public function privatePing(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get('/private/ping', true, $options, PingResult::fromPayload(...));
     }
@@ -68,7 +69,7 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<list<ContractVersion>>
      */
-    public function publicContracts(?RequestOptions $options = null): Response
+    public function publicContracts(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/public/contracts',
@@ -85,7 +86,7 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<ContractVersion>
      */
-    public function publicContract(string $contract, ?RequestOptions $options = null): Response
+    public function publicContract(string $contract, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/public/contracts/'.rawurlencode((string) $contract),
@@ -101,7 +102,7 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<list<SchemaRegistryItem>>
      */
-    public function publicSchemas(?RequestOptions $options = null): Response
+    public function publicSchemas(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/public/schemas',
@@ -118,7 +119,7 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<stdClass>
      */
-    public function publicSchema(string $schema, ?RequestOptions $options = null): Response
+    public function publicSchema(string $schema, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/public/schemas/'.rawurlencode((string) $schema),
@@ -135,7 +136,7 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<list<ContractVersion>>
      */
-    public function contracts(?RequestOptions $options = null): Response
+    public function contracts(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/contracts',
@@ -152,7 +153,7 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<ContractVersion>
      */
-    public function contract(string $contract, ?RequestOptions $options = null): Response
+    public function contract(string $contract, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/contracts/'.rawurlencode((string) $contract),
@@ -168,7 +169,7 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<list<SchemaRegistryItem>>
      */
-    public function schemas(?RequestOptions $options = null): Response
+    public function schemas(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/schemas',
@@ -185,7 +186,7 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<stdClass>
      */
-    public function schema(string $schema, ?RequestOptions $options = null): Response
+    public function schema(string $schema, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/schemas/'.rawurlencode((string) $schema),
@@ -202,7 +203,7 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<ClientApiHealth>
      */
-    public function clientHealth(?RequestOptions $options = null): Response
+    public function clientHealth(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/health/client',
@@ -218,7 +219,7 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<list<ApiScope>>
      */
-    public function scopes(?RequestOptions $options = null): Response
+    public function scopes(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
             '/private/scopes',
@@ -234,7 +235,7 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<UsageSummary>
      */
-    public function usage(?RequestOptions $options = null): Response
+    public function usage(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get('/private/usage', true, $options, UsageSummary::fromPayload(...));
     }

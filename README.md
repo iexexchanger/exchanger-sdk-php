@@ -50,6 +50,8 @@ Multipart uploads accept at most 64 MiB of file contents by default, configurabl
 
 Responses expose the typed result, localized message, and metadata. The metadata includes the HTTP status, request and correlation IDs, and the server timestamp when available. API rejections throw `ApiException` with the server's machine-readable `errorCode`. An unexpected HTTP response throws `ProtocolException`, and a failed HTTP exchange throws `TransportException`.
 
+`ApiException::getMessage()` and `errorCode` remain unchanged for ordinary server text. If an upstream sends control characters or an excessively long value, routine diagnostics escape and limit that value to keep log entries on one line. Call `localizedMessage()` or `rawErrorCode()` only when the exact server bytes are required. Treat `ApiException::details`, response metadata, and typed customer results as sensitive application data. The SDK removes raw result arguments from malformed-response exception traces, but callers decide how to log successful responses and explicit exception metadata.
+
 ## Exchange and payment
 
 Use `exchange()` for payment systems, routes, capabilities, quotes and simulation. Use `orders()` for preflight, execution, payment instructions, payment status and receipts.
@@ -79,6 +81,8 @@ $created = $client->orders()->create($body, $operationKey);
 Reuse the saved body and key after an ambiguous failure. For receipts, reuse the exact file bytes, filename and media type. The response metadata exposes `idempotencyReplayed`. Payment confirmation and provider-confirmed payment are separate fields.
 
 List methods accept documented filters and pagination. Queries are limited to 1,024 encoded parameters, 64 KiB after encoding, and 65,536 visited array entries including omitted values. Request a smaller page or narrower filter when a query reaches a bound. With cursor pagination, keep the filters and sort and use the server's next cursor. Receipts return their own after-ID continuation. `RequestOptions` accepts a locale, correlation ID and an optional idempotency key on writes.
+
+`RequestOptions` and review inputs hide sensitive fields from exception trace arguments and ordinary `print_r`/`var_dump` output. Their public properties remain accessible for existing integrations. Avoid serializing or logging the complete objects with `json_encode` or `var_export`; those explicit exports include their public fields.
 
 ## Verification, partner and webhooks
 

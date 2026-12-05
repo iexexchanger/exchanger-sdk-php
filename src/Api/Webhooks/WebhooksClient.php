@@ -33,7 +33,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<ListResult>
      */
-    public function list(?RequestOptions $options = null): Response
+    public function list(#[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request('GET', self::PATH, true, $options, ListResult::fromPayload(...));
     }
@@ -45,7 +45,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EndpointResult>
      */
-    public function get(string $endpointId, ?RequestOptions $options = null): Response
+    public function get(string $endpointId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request('GET', self::endpointPath($endpointId), true, $options, EndpointResult::fromPayload(...));
     }
@@ -60,7 +60,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EndpointResult>
      */
-    public function create(#[SensitiveParameter] CreateRequest $input, ?RequestOptions $options = null): Response
+    public function create(#[SensitiveParameter] CreateRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -80,7 +80,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EndpointResult>
      */
-    public function update(string $endpointId, #[SensitiveParameter] UpdateRequest $input, ?RequestOptions $options = null): Response
+    public function update(string $endpointId, #[SensitiveParameter] UpdateRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'PATCH',
@@ -99,7 +99,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<DeleteResult>
      */
-    public function delete(string $endpointId, ?RequestOptions $options = null): Response
+    public function delete(string $endpointId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request('DELETE', self::endpointPath($endpointId), true, $options, DeleteResult::fromPayload(...));
     }
@@ -113,7 +113,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EndpointResult>
      */
-    public function rotateSecret(string $endpointId, ?RequestOptions $options = null): Response
+    public function rotateSecret(string $endpointId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -131,7 +131,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<TestResult>
      */
-    public function test(#[SensitiveParameter] ?TestRequest $input = null, ?RequestOptions $options = null): Response
+    public function test(#[SensitiveParameter] ?TestRequest $input = null, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -150,7 +150,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EventsResult>
      */
-    public function listEvents(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
+    public function listEvents(#[SensitiveParameter] array $query = [], #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request('GET', self::PATH.'/events', true, $options, EventsResult::fromPayload(...), $query);
     }
@@ -162,7 +162,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EventResult>
      */
-    public function getEvent(string $eventId, ?RequestOptions $options = null): Response
+    public function getEvent(string $eventId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -180,7 +180,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<DeliveriesResult>
      */
-    public function listDeliveries(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
+    public function listDeliveries(#[SensitiveParameter] array $query = [], #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request('GET', self::PATH.'/deliveries', true, $options, DeliveriesResult::fromPayload(...), $query);
     }
@@ -192,7 +192,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<DeliveryResult>
      */
-    public function getDelivery(string $deliveryId, ?RequestOptions $options = null): Response
+    public function getDelivery(string $deliveryId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request('GET', self::deliveryPath($deliveryId), true, $options, DeliveryResult::fromPayload(...));
     }
@@ -205,7 +205,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<DeliveryResult>
      */
-    public function retryDelivery(string $deliveryId, ?RequestOptions $options = null): Response
+    public function retryDelivery(string $deliveryId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',

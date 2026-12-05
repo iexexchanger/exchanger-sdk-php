@@ -6,6 +6,7 @@ namespace IEXExchanger\Sdk\Api\Exchange;
 
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
+use SensitiveParameter;
 use stdClass;
 
 /**
@@ -50,7 +51,7 @@ final readonly class PaymentInstructions
      * @param ResponseMetadata $metadata
      * @return self
      */
-    public static function fromPayload(mixed $payload, ResponseMetadata $metadata): self
+    public static function fromPayload(#[SensitiveParameter] mixed $payload, #[SensitiveParameter] ResponseMetadata $metadata): self
     {
         $payload = ExchangePayload::object($payload, $metadata);
         $mode = ExchangePayload::string($payload->mode ?? null, 'mode', $metadata);
@@ -92,7 +93,7 @@ final readonly class PaymentInstructions
      * @param ResponseMetadata $metadata
      * @return self
      */
-    public static function fromPreparationPayload(mixed $payload, ResponseMetadata $metadata): self
+    public static function fromPreparationPayload(#[SensitiveParameter] mixed $payload, #[SensitiveParameter] ResponseMetadata $metadata): self
     {
         $instructions = self::fromPayload($payload, $metadata);
         if ($instructions->details !== null) {

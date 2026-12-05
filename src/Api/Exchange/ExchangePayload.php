@@ -6,6 +6,7 @@ namespace IEXExchanger\Sdk\Api\Exchange;
 
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
+use SensitiveParameter;
 use stdClass;
 
 /**
@@ -22,7 +23,7 @@ final class ExchangePayload
      * @param ResponseMetadata $metadata
      * @return stdClass
      */
-    public static function object(mixed $value, ResponseMetadata $metadata): stdClass
+    public static function object(#[SensitiveParameter] mixed $value, #[SensitiveParameter] ResponseMetadata $metadata): stdClass
     {
         if (!$value instanceof stdClass) {
             throw new ProtocolException('The exchange result must contain a JSON object.', $metadata);
@@ -38,7 +39,7 @@ final class ExchangePayload
      * @param ResponseMetadata $metadata
      * @return stdClass|null
      */
-    public static function optionalObject(mixed $value, ResponseMetadata $metadata): ?stdClass
+    public static function optionalObject(#[SensitiveParameter] mixed $value, #[SensitiveParameter] ResponseMetadata $metadata): ?stdClass
     {
         return $value === null ? null : self::object($value, $metadata);
     }
@@ -50,7 +51,7 @@ final class ExchangePayload
      * @param ResponseMetadata $metadata
      * @return list<mixed>
      */
-    public static function list(mixed $value, ResponseMetadata $metadata): array
+    public static function list(#[SensitiveParameter] mixed $value, #[SensitiveParameter] ResponseMetadata $metadata): array
     {
         if (!is_array($value) || !array_is_list($value)) {
             throw new ProtocolException('The exchange result must contain a JSON list.', $metadata);
@@ -69,7 +70,7 @@ final class ExchangePayload
      * @param callable(mixed, ResponseMetadata): T $decode
      * @return list<T>
      */
-    public static function mapList(mixed $value, ResponseMetadata $metadata, callable $decode): array
+    public static function mapList(#[SensitiveParameter] mixed $value, #[SensitiveParameter] ResponseMetadata $metadata, callable $decode): array
     {
         $items = [];
         foreach (self::list($value, $metadata) as $item) {
@@ -87,7 +88,7 @@ final class ExchangePayload
      * @param ResponseMetadata $metadata
      * @return string
      */
-    public static function string(mixed $value, string $field, ResponseMetadata $metadata): string
+    public static function string(#[SensitiveParameter] mixed $value, string $field, #[SensitiveParameter] ResponseMetadata $metadata): string
     {
         if (!is_string($value)) {
             throw new ProtocolException('The exchange field '.$field.' must be a string.', $metadata);
@@ -104,7 +105,7 @@ final class ExchangePayload
      * @param ResponseMetadata $metadata
      * @return string|null
      */
-    public static function nullableString(mixed $value, string $field, ResponseMetadata $metadata): ?string
+    public static function nullableString(#[SensitiveParameter] mixed $value, string $field, #[SensitiveParameter] ResponseMetadata $metadata): ?string
     {
         return $value === null ? null : self::string($value, $field, $metadata);
     }
@@ -117,7 +118,7 @@ final class ExchangePayload
      * @param ResponseMetadata $metadata
      * @return string
      */
-    public static function decimal(mixed $value, string $field, ResponseMetadata $metadata): string
+    public static function decimal(#[SensitiveParameter] mixed $value, string $field, #[SensitiveParameter] ResponseMetadata $metadata): string
     {
         $value = self::string($value, $field, $metadata);
         if (preg_match('/\A-?[0-9]+(?:\.[0-9]+)?\z/D', $value) !== 1) {
@@ -135,7 +136,7 @@ final class ExchangePayload
      * @param ResponseMetadata $metadata
      * @return string|null
      */
-    public static function nullableDecimal(mixed $value, string $field, ResponseMetadata $metadata): ?string
+    public static function nullableDecimal(#[SensitiveParameter] mixed $value, string $field, #[SensitiveParameter] ResponseMetadata $metadata): ?string
     {
         return $value === null ? null : self::decimal($value, $field, $metadata);
     }
@@ -148,7 +149,7 @@ final class ExchangePayload
      * @param ResponseMetadata $metadata
      * @return int
      */
-    public static function integer(mixed $value, string $field, ResponseMetadata $metadata): int
+    public static function integer(#[SensitiveParameter] mixed $value, string $field, #[SensitiveParameter] ResponseMetadata $metadata): int
     {
         if (!is_int($value)) {
             throw new ProtocolException('The exchange field '.$field.' must be an integer.', $metadata);
@@ -165,7 +166,7 @@ final class ExchangePayload
      * @param ResponseMetadata $metadata
      * @return int|null
      */
-    public static function nullableInteger(mixed $value, string $field, ResponseMetadata $metadata): ?int
+    public static function nullableInteger(#[SensitiveParameter] mixed $value, string $field, #[SensitiveParameter] ResponseMetadata $metadata): ?int
     {
         return $value === null ? null : self::integer($value, $field, $metadata);
     }
@@ -178,7 +179,7 @@ final class ExchangePayload
      * @param ResponseMetadata $metadata
      * @return bool
      */
-    public static function boolean(mixed $value, string $field, ResponseMetadata $metadata): bool
+    public static function boolean(#[SensitiveParameter] mixed $value, string $field, #[SensitiveParameter] ResponseMetadata $metadata): bool
     {
         if (!is_bool($value)) {
             throw new ProtocolException('The exchange field '.$field.' must be a boolean.', $metadata);

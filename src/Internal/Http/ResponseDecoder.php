@@ -16,6 +16,7 @@ use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use SensitiveParameter;
 use stdClass;
+use TypeError;
 
 /**
  * Interprets the v3 response envelope independently of the endpoint's result schema.
@@ -105,7 +106,19 @@ final readonly class ResponseDecoder
 
         $state = $envelope->state ?? null;
         if ($state === 0 && $status >= 200 && $status < 300 && property_exists($envelope, 'result')) {
-            return new Response($decodeResult($envelope->result, $metadata), $message, $metadata);
+            try {
+                $result = $decodeResult($envelope->result, $metadata);
+            } catch (ProtocolException $exception) {
+                // A fresh exception keeps the useful field message but drops
+                // trace frames whose arguments held the raw result object.
+                throw new ProtocolException($exception->getMessage(), $metadata);
+            } catch (TypeError) {
+                // A malformed value can violate a DTO constructor signature.
+                // Do not chain its trace, which may contain raw response data.
+                throw new ProtocolException('The API operation result could not be decoded.', $metadata);
+            }
+
+            return new Response($result, $message, $metadata);
         }
 
         $error = $envelope->error ?? null;
@@ -129,7 +142,7 @@ final readonly class ResponseDecoder
      *
      * @throws ProtocolException If the operation result is not an object.
      */
-    public static function object(#[SensitiveParameter] mixed $payload, ResponseMetadata $metadata): stdClass
+    public static function object(#[SensitiveParameter] mixed $payload, #[SensitiveParameter] ResponseMetadata $metadata): stdClass
     {
         if (!$payload instanceof stdClass) {
             throw new ProtocolException('The API operation result must be a JSON object.', $metadata);
@@ -147,7 +160,7 @@ final readonly class ResponseDecoder
      *
      * @throws ProtocolException If the operation result is not a list.
      */
-    public static function list(#[SensitiveParameter] mixed $payload, ResponseMetadata $metadata): array
+    public static function list(#[SensitiveParameter] mixed $payload, #[SensitiveParameter] ResponseMetadata $metadata): array
     {
         if (!is_array($payload) || !array_is_list($payload)) {
             throw new ProtocolException('The API operation result must be a JSON list.', $metadata);
@@ -165,7 +178,7 @@ final readonly class ResponseDecoder
      *
      * @throws ProtocolException If the stream cannot be read or the body is not an API envelope.
      */
-    private function decodeJson(#[SensitiveParameter] StreamInterface $stream, ResponseMetadata $metadata): stdClass
+    private function decodeJson(#[SensitiveParameter] StreamInterface $stream, #[SensitiveParameter] ResponseMetadata $metadata): stdClass
     {
         try {
             if ($stream->isSeekable()) {
