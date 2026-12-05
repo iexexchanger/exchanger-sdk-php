@@ -84,6 +84,32 @@ final class ResourceLimitsTest extends TestCase
     }
 
     /**
+     * Skips empty subtrees without constructing a long path for each child.
+     */
+    public function testCanonicalQuerySkipsWideEmptySubtreesUnderLongPrefix(): void
+    {
+        $longName = str_repeat('x', 60_000);
+
+        self::assertSame('', CanonicalQuery::encode([
+            $longName => array_fill(0, 65_535, []),
+        ]));
+    }
+
+    /**
+     * Bounds intermediate paths when nonempty subtrees contain only omitted values.
+     */
+    public function testCanonicalQueryBoundsLongOmittedSubtreePaths(): void
+    {
+        $longName = str_repeat('x', 60_000);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('intermediate path budget');
+        CanonicalQuery::encode([
+            $longName => array_fill(0, 80, ['omitted' => null]),
+        ]);
+    }
+
+    /**
      * Counts only structure outside JSON strings, including escaped quotes.
      */
     public function testJsonTokenBudgetPreservesQuotedPunctuation(): void

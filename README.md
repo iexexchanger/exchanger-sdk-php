@@ -6,6 +6,8 @@ A PHP 8.5 client for all 79 iEXExchanger Public API v3 operations and incoming v
 
 Run these commands in the consuming project after the `v0.1.0` release is
 available. The SDK installs Guzzle as its default transport and PSR-17 factory.
+The built-in transport requires PHP's cURL extension linked to libcurl 8.3.0
+or newer. It fails at client construction when those requirements are unmet.
 
 ```sh
 composer config repositories.exchanger vcs https://github.com/iexexchanger/exchanger-sdk-php
@@ -38,7 +40,7 @@ printf("%s %s\n", $signed->result->siteName, $signed->metadata->requestId);
 
 Load `$token` and `$secret` from your application's secret store. The SDK sends credentials and HMAC v2 headers only for private operations. A fresh timestamp and nonce are generated for each private call. Public ping also works with a configuration that omits credentials.
 
-Supply the installation origin, such as `https://exchange.example`, to `Config`. Each API method supplies its own path. For a loopback sandbox, enable `allowInsecureLoopback` in the configuration. The built-in Guzzle transport has bounded connection and total timeouts, follows no redirects, sends no cookies, and does not retry or debug-log requests. You can inject your own PSR-18 client and PSR-17 factories through the other `Client` constructor parameters; the injected transport must return redirects, preserve signed request bytes, and disable automatic retries and debug logging.
+Supply the installation origin, such as `https://exchange.example`, to `Config`. Each API method supplies its own path. For a loopback sandbox, enable `allowInsecureLoopback` in the configuration. The built-in Guzzle transport uses cURL directly, has bounded connection and total timeouts, follows no redirects, sends no cookies, and does not retry or debug-log requests. You can inject your own PSR-18 client and PSR-17 factories through the other `Client` constructor parameters; the injected transport must return redirects, preserve signed request bytes, and disable automatic retries and debug logging. The caller owns response-header limits for an injected transport.
 
 The API response body is limited to 2 MiB and 50,000 JSON structural tokens by default. The built-in Guzzle transport applies the byte bound during download, including chunked responses, and stops before writing excess bytes to its temporary stream. The decoder enforces both bounds for injected PSR-18 transports, whose own network buffering remains the application's responsibility. Use pagination for large collections. If a legitimate response needs more room, set `Config(maxResponseBytes: ..., maxResponseTokens: ...)` and provision PHP memory for the decoded object graph, which can be much larger than the wire body. Exceeding either bound raises `ProtocolException` with available HTTP metadata.
 

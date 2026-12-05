@@ -19,6 +19,8 @@ final class CanonicalQuery
 
     private const int MAX_VISITED_NODES = 65_536;
 
+    private const int MAX_CONSTRUCTED_NAME_BYTES = 4_194_304;
+
     /**
      * Sorts encoded pairs bytewise while retaining explicit array indices.
      * Null parameters and empty arrays have no wire representation.
@@ -33,7 +35,8 @@ final class CanonicalQuery
         $pairs = [];
         $encodedBytes = 0;
         $visitedNodes = 0;
-        self::append($pairs, $query, $encodedBytes, $visitedNodes);
+        $constructedNameBytes = 0;
+        self::append($pairs, $query, $encodedBytes, $visitedNodes, $constructedNameBytes);
         sort($pairs, SORT_STRING);
 
         return implode('&', $pairs);
@@ -46,6 +49,7 @@ final class CanonicalQuery
      * @param array<array-key, mixed> $parameters
      * @param int $encodedBytes Total pair and separator bytes accepted so far.
      * @param int $visitedNodes Total array entries visited, including omitted values.
+     * @param int $constructedNameBytes Total intermediate path bytes created so far.
      * @param string $prefix
      * @param int $depth
      * @return void
@@ -55,6 +59,7 @@ final class CanonicalQuery
         array $parameters,
         int &$encodedBytes,
         int &$visitedNodes,
+        int &$constructedNameBytes,
         string $prefix = '',
         int $depth = 0,
     ): void {
@@ -82,14 +87,25 @@ final class CanonicalQuery
                 throw new InvalidArgumentException('Supply simple parameter names and use nested arrays for bracketed query parameters.');
             }
 
+            if ($value === []) {
+                continue;
+            }
+
             $nameLength = strlen($prefix) + strlen($segment) + ($prefix === '' ? 0 : 2);
             if ($nameLength >= self::MAX_ENCODED_BYTES) {
                 throw new InvalidArgumentException('The API query exceeds the maximum encoded size.');
             }
 
+            // The final URL limit does not account for intermediate paths of
+            // nonempty subtrees that eventually contain only omitted values.
+            if ($nameLength > self::MAX_CONSTRUCTED_NAME_BYTES - $constructedNameBytes) {
+                throw new InvalidArgumentException('The API query exceeds the intermediate path budget.');
+            }
+            $constructedNameBytes += $nameLength;
+
             $name = $prefix === '' ? $segment : $prefix.'['.$segment.']';
             if (is_array($value)) {
-                self::append($pairs, $value, $encodedBytes, $visitedNodes, $name, $depth + 1);
+                self::append($pairs, $value, $encodedBytes, $visitedNodes, $constructedNameBytes, $name, $depth + 1);
 
                 continue;
             }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Internal\Http;
 
 use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Handler\CurlHandler;
+use GuzzleHttp\HandlerStack;
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\Exception\TransportException;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
@@ -37,7 +39,19 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
      */
     public function __construct(#[SensitiveParameter] private Config $config)
     {
+        if (!extension_loaded('curl') || !function_exists('curl_init') || !function_exists('curl_exec') || !function_exists('curl_version')) {
+            throw new RuntimeException('The built-in transport requires PHP ext-curl with usable curl_init(), curl_exec(), and curl_version() functions.');
+        }
+
+        $curlVersion = curl_version();
+        if (!is_array($curlVersion) || !is_int($curlVersion['version_number'] ?? null) || $curlVersion['version_number'] < 0x080300) {
+            throw new RuntimeException('The built-in transport requires libcurl 8.3.0 or newer.');
+        }
+
+        // Guzzle's automatic handler selection may fall back to PHP streams,
+        // whose response-header buffering is outside the body-size limit.
         $this->client = new GuzzleClient([
+            'handler' => HandlerStack::create(new CurlHandler()),
             'connect_timeout' => $config->connectTimeoutSeconds,
             'timeout' => $config->timeoutSeconds,
             'allow_redirects' => false,

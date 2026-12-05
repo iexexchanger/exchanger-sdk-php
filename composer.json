@@ -5,6 +5,7 @@
     "license": "proprietary",
     "require": {
         "php": "^8.5",
+        "ext-curl": "*",
         "guzzlehttp/guzzle": "^7.10",
         "guzzlehttp/psr7": "^2.0",
         "psr/http-client": "^1.0",

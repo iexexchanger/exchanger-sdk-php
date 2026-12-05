@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Tests\Contract;
 
 use Closure;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Handler\CurlHandler;
+use GuzzleHttp\HandlerStack;
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\Exception\TransportException;
 use IEXExchanger\Sdk\Client;
 use IEXExchanger\Sdk\Config;
 use IEXExchanger\Sdk\Credentials;
+use IEXExchanger\Sdk\Internal\Http\BoundedGuzzleTransport;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use RuntimeException;
 
 /**
@@ -18,6 +23,63 @@ use RuntimeException;
  */
 final class DefaultGuzzleClientTest extends TestCase
 {
+    /**
+     * Keeps the default handler on cURL instead of Guzzle's stream fallback.
+     */
+    public function testDefaultTransportSelectsCurlHandler(): void
+    {
+        $transport = new BoundedGuzzleTransport(new Config('https://example.test'));
+        $clientProperty = new ReflectionProperty(BoundedGuzzleTransport::class, 'client');
+        $client = $clientProperty->getValue($transport);
+
+        self::assertInstanceOf(GuzzleClient::class, $client);
+        $handler = $client->getConfig('handler');
+        self::assertInstanceOf(HandlerStack::class, $handler);
+        $curlHandlerProperty = new ReflectionProperty(HandlerStack::class, 'handler');
+        self::assertInstanceOf(CurlHandler::class, $curlHandlerProperty->getValue($handler));
+    }
+
+    /**
+     * Fails before dispatch when the cURL transfer function is unavailable.
+     */
+    public function testDefaultTransportRejectsUnavailableCurlExecution(): void
+    {
+        $script = <<<'PHP'
+require $argv[1];
+try {
+    new \IEXExchanger\Sdk\Client(new \IEXExchanger\Sdk\Config('https://example.test'));
+} catch (\RuntimeException $exception) {
+    fwrite(STDOUT, $exception->getMessage());
+    exit(0);
+}
+exit(1);
+PHP;
+        $process = proc_open([
+            PHP_BINARY,
+            '-d',
+            'disable_functions=curl_exec',
+            '-r',
+            $script,
+            dirname(__DIR__, 2).'/vendor/autoload.php',
+        ], [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ], $pipes);
+        if (!is_resource($process)) {
+            throw new RuntimeException('The cURL availability test process could not start.');
+        }
+
+        fclose($pipes[0]);
+        $output = stream_get_contents($pipes[1]);
+        $errorOutput = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+
+        self::assertSame(0, proc_close($process), (string) $errorOutput);
+        self::assertStringContainsString('requires PHP ext-curl', (string) $output);
+    }
+
     /**
      * Verifies signed and public wire requests, redirect handling, and the total timeout.
      */

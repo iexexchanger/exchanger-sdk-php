@@ -2,8 +2,10 @@
 
 ## v0.1.0 — 2026-12-05
 
+- Required ext-curl and libcurl 8.3.0 or newer for the built-in transport and selected Guzzle's cURL handler explicitly to prevent an unbounded PHP-stream response-header fallback.
 - Limited response bytes to 2 MiB by default and added a configurable JSON structural token budget before decoding to avoid memory exhaustion on compact, wide payloads.
 - Limited canonical query strings to 1,024 parameters, 64 KiB and 65,536 visited input entries before sorting or dispatch, including omitted nulls and empty arrays.
+- Bounded intermediate query path allocation and skipped empty subtrees before constructing their names.
 - Stopped oversized default Guzzle responses during download with a separate bounded sink for each request, preserving HTTP metadata on size errors.
 - Protected API credentials and webhook signing secrets from object export and rejected serialization of objects that contain them.
 - Added nine typed, executable examples using the default Guzzle transport and a bounded webhook receiver.
