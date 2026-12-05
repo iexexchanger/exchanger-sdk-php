@@ -2,6 +2,7 @@
 
 ## v0.1.0 — 2026-12-05
 
+- Pinned the CI Composer binary to version 2.11.3 and its published SHA-256 checksum.
 - Redacted customer order references from routine `VerificationQuery` diagnostics and signed-request exception traces while preserving the exact `toQuery()` representation.
 - Redacted quote and upload-intent input objects from exception trace arguments.
 - Redacted checkout links, payment requisites, file tokens, and raw result objects from routine `PaymentInstructions` and `FieldUpload` diagnostics; explicit result properties remain available.
