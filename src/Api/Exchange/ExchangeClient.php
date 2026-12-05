@@ -10,6 +10,7 @@ use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Api\Upload;
 use IEXExchanger\Sdk\Internal\Http\Executor;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 /**
  * Exposes the exchange catalog, quotes, route uploads and sandbox simulation.
@@ -34,7 +35,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<list<PaymentSystem>>
      */
-    public function paymentSystems(array $query = [], ?RequestOptions $options = null): Response
+    public function paymentSystems(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -57,7 +58,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<list<ExchangeRoute>>
      */
-    public function routes(array $query = [], ?RequestOptions $options = null): Response
+    public function routes(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -98,7 +99,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<RouteDetail>
      */
-    public function routeDetailsBySelector(array $selector, ?RequestOptions $options = null): Response
+    public function routeDetailsBySelector(#[SensitiveParameter] array $selector, ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -216,7 +217,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<Simulation>
      */
-    public function simulate(CreateOrderRequest $input, ?RequestOptions $options = null): Response
+    public function simulate(#[SensitiveParameter] CreateOrderRequest $input, ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -243,7 +244,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<FieldUpload>
      */
-    public function uploadRouteFieldFile(int $routeId, string $group, int $fieldId, Upload $file, ?RequestOptions $options = null): Response
+    public function uploadRouteFieldFile(int $routeId, string $group, int $fieldId, #[SensitiveParameter] Upload $file, ?RequestOptions $options = null): Response
     {
         if (!in_array($group, ['in', 'out', 'direction', 'user'], true)) {
             throw new InvalidArgumentException('The field group is not supported by the exchange API.');

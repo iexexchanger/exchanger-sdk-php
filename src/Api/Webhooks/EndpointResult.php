@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api\Webhooks;
 
 use IEXExchanger\Sdk\Api\ResponseMetadata;
+use SensitiveParameter;
 
 /**
  * Wraps a single subscription returned by the webhook API.
@@ -30,7 +31,7 @@ final readonly class EndpointResult
      * @param ResponseMetadata $metadata
      * @return self
      */
-    public static function fromPayload(mixed $payload, ResponseMetadata $metadata): self
+    public static function fromPayload(#[SensitiveParameter] mixed $payload, ResponseMetadata $metadata): self
     {
         $data = new Payload($payload, $metadata);
 

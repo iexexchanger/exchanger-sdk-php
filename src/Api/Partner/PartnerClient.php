@@ -8,6 +8,7 @@ use IEXExchanger\Sdk\Api\RequestOptions;
 use IEXExchanger\Sdk\Api\Response;
 use IEXExchanger\Sdk\Internal\Http\Executor;
 use IEXExchanger\Sdk\Internal\Http\Payload;
+use SensitiveParameter;
 
 /**
  * Provides referral reporting and idempotent partner payout operations.
@@ -59,7 +60,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<list<PartnerReferral>>
      */
-    public function referrals(array $query = [], ?RequestOptions $options = null): Response
+    public function referrals(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -78,7 +79,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<list<PartnerExchange>>
      */
-    public function exchanges(array $query = [], ?RequestOptions $options = null): Response
+    public function exchanges(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -113,7 +114,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<list<PartnerPayout>>
      */
-    public function payouts(array $query = [], ?RequestOptions $options = null): Response
+    public function payouts(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -149,7 +150,7 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<PayoutPreview>
      */
-    public function previewPayout(PartnerPayoutCreateRequest $input, ?RequestOptions $options = null): Response
+    public function previewPayout(#[SensitiveParameter] PartnerPayoutCreateRequest $input, ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -171,7 +172,7 @@ final readonly class PartnerClient
      * @return Response<PayoutReceipt>
      */
     public function createPayout(
-        PartnerPayoutCreateRequest $input,
+        #[SensitiveParameter] PartnerPayoutCreateRequest $input,
         string $idempotencyKey,
         ?RequestOptions $options = null,
     ): Response {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Internal\Http;
 
 use InvalidArgumentException;
+use SensitiveParameter;
 
 /**
  * Encodes parameters with the same RFC 3986 bracket notation as the v2 gateway.
@@ -30,7 +31,7 @@ final class CanonicalQuery
      *
      * @throws InvalidArgumentException If a key or value cannot round-trip through PHP query parsing.
      */
-    public static function encode(array $query): string
+    public static function encode(#[SensitiveParameter] array $query): string
     {
         $pairs = [];
         $encodedBytes = 0;
@@ -55,8 +56,8 @@ final class CanonicalQuery
      * @return void
      */
     private static function append(
-        array &$pairs,
-        array $parameters,
+        #[SensitiveParameter] array &$pairs,
+        #[SensitiveParameter] array $parameters,
         int &$encodedBytes,
         int &$visitedNodes,
         int &$constructedNameBytes,

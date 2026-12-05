@@ -70,7 +70,7 @@ final readonly class Executor
         bool $signed,
         ?RequestOptions $options,
         callable $decodeResult,
-        array $query = [],
+        #[SensitiveParameter] array $query = [],
     ): Response {
         return $this->request('GET', $path, $signed, $options, $decodeResult, query: $query);
     }
@@ -102,7 +102,7 @@ final readonly class Executor
         bool $signed,
         ?RequestOptions $options,
         callable $decodeResult,
-        array $query = [],
+        #[SensitiveParameter] array $query = [],
         #[SensitiveParameter] array|object|string|null $body = null,
         #[SensitiveParameter] ?Upload $upload = null,
     ): Response {
@@ -160,17 +160,25 @@ final readonly class Executor
      * Encodes structured JSON with the same serialization used for signed requests.
      *
      * @param array<array-key, mixed>|object $body
+     * @param int $maxBytes Maximum encoded request bytes.
      * @return string
      *
-     * @throws InvalidArgumentException If the input cannot be serialized to JSON.
+     * @throws InvalidArgumentException If the input exceeds a budget or cannot be serialized to JSON.
      */
-    public static function encodeJson(#[SensitiveParameter] array|object $body): string
+    public static function encodeJson(#[SensitiveParameter] array|object $body, int $maxBytes = Config::DEFAULT_MAX_REQUEST_BODY_BYTES): string
     {
+        JsonRequestBudget::assertWithinLimit($body, $maxBytes);
         try {
-            return json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+            $encoded = json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
         } catch (JsonException) {
             throw new InvalidArgumentException('The API request body cannot be encoded as JSON.');
         }
+
+        if (strlen($encoded) > $maxBytes) {
+            throw new InvalidArgumentException('The API JSON request exceeds the configured body size limit.');
+        }
+
+        return $encoded;
     }
 
     /**
@@ -191,9 +199,15 @@ final readonly class Executor
                 throw new InvalidArgumentException('A multipart upload requires a POST with a single file and no JSON body.');
             }
 
+            // Even a temporary stream must receive bounded caller input before
+            // any file bytes are copied or a network request can be issued.
+            if (strlen($upload->contents) > $this->config->maxUploadBytes) {
+                throw new InvalidArgumentException('The API upload exceeds the configured file size limit.');
+            }
+
             $multipart = new MultipartBody($upload);
 
-            return [$this->withBody($request, $multipart->bytes, $multipart->contentType), $multipart->digest];
+            return [$request->withBody($multipart->stream)->withHeader('Content-Type', $multipart->contentType), $multipart->digest];
         }
 
         if ($body === null) {
@@ -201,13 +215,16 @@ final readonly class Executor
         }
 
         if (is_string($body)) {
+            if (strlen($body) > $this->config->maxRequestBodyBytes) {
+                throw new InvalidArgumentException('The API JSON request exceeds the configured body size limit.');
+            }
             if (!json_validate($body)) {
                 throw new InvalidArgumentException('The supplied API request body is not valid JSON.');
             }
 
             $bytes = $body;
         } else {
-            $bytes = self::encodeJson($body);
+            $bytes = self::encodeJson($body, $this->config->maxRequestBodyBytes);
         }
 
         return [$this->withBody($request, $bytes, 'application/json'), hash('sha256', $bytes)];

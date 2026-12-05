@@ -14,6 +14,7 @@ use JsonException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
+use SensitiveParameter;
 use stdClass;
 
 /**
@@ -50,7 +51,7 @@ final readonly class ResponseDecoder
      * @throws ApiException If the API returned a structured rejection.
      * @throws ProtocolException If the status, body, or envelope does not match the API contract.
      */
-    public function decode(ResponseInterface $http, callable $decodeResult): Response
+    public function decode(#[SensitiveParameter] ResponseInterface $http, callable $decodeResult): Response
     {
         $status = $http->getStatusCode();
         $headers = $http->getHeaders();
@@ -128,7 +129,7 @@ final readonly class ResponseDecoder
      *
      * @throws ProtocolException If the operation result is not an object.
      */
-    public static function object(mixed $payload, ResponseMetadata $metadata): stdClass
+    public static function object(#[SensitiveParameter] mixed $payload, ResponseMetadata $metadata): stdClass
     {
         if (!$payload instanceof stdClass) {
             throw new ProtocolException('The API operation result must be a JSON object.', $metadata);
@@ -146,7 +147,7 @@ final readonly class ResponseDecoder
      *
      * @throws ProtocolException If the operation result is not a list.
      */
-    public static function list(mixed $payload, ResponseMetadata $metadata): array
+    public static function list(#[SensitiveParameter] mixed $payload, ResponseMetadata $metadata): array
     {
         if (!is_array($payload) || !array_is_list($payload)) {
             throw new ProtocolException('The API operation result must be a JSON list.', $metadata);
@@ -164,7 +165,7 @@ final readonly class ResponseDecoder
      *
      * @throws ProtocolException If the stream cannot be read or the body is not an API envelope.
      */
-    private function decodeJson(StreamInterface $stream, ResponseMetadata $metadata): stdClass
+    private function decodeJson(#[SensitiveParameter] StreamInterface $stream, ResponseMetadata $metadata): stdClass
     {
         try {
             if ($stream->isSeekable()) {

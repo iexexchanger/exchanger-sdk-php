@@ -77,7 +77,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<list<Order>>
      */
-    public function list(array $query = [], ?RequestOptions $options = null): Response
+    public function list(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -120,7 +120,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Preflight>
      */
-    public function preflight(CreateOrderRequest $input, ?RequestOptions $options = null): Response
+    public function preflight(#[SensitiveParameter] CreateOrderRequest $input, ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -151,7 +151,7 @@ final readonly class OrdersClient
         ?RequestOptions $options = null,
     ): Response {
         $options = ($options ?? new RequestOptions())->withIdempotencyKey($idempotencyKey);
-        $body = $input instanceof CreateOrderRequest ? $input->toJson() : $input;
+        $body = $input instanceof CreateOrderRequest ? $input->toPayload() : $input;
 
         return $this->executor->request(
             'POST',
@@ -255,7 +255,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Order>
      */
-    public function confirm(string|int $order, string $type, ?string $incomeCode = null, ?RequestOptions $options = null): Response
+    public function confirm(string|int $order, string $type, #[SensitiveParameter] ?string $incomeCode = null, ?RequestOptions $options = null): Response
     {
         if (!in_array($type, ['paid', 'unpaid'], true)) {
             throw new InvalidArgumentException('The payment confirmation must be paid or unpaid.');
@@ -415,7 +415,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Receipt>
      */
-    public function attachReceipt(string|int $order, Upload $file, string $idempotencyKey, ?RequestOptions $options = null): Response
+    public function attachReceipt(string|int $order, #[SensitiveParameter] Upload $file, string $idempotencyKey, ?RequestOptions $options = null): Response
     {
         $options = ($options ?? new RequestOptions())->withIdempotencyKey($idempotencyKey);
 

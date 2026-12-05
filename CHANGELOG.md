@@ -2,6 +2,9 @@
 
 ## v0.1.0 — 2026-12-05
 
+- Limited outgoing JSON to a configurable 4 MiB by default, with bounded structured-input preflight and exact-byte checks; rejected custom serializers that could expand after preflight.
+- Limited multipart file contents to a configurable 64 MiB by default and streamed the wire body through temporary storage, preserving file-only signatures and valid 50 MB route-field uploads under a 128 MiB PHP memory limit.
+- Redacted raw webhook receipt payloads and sensitive order, payout, file, and query inputs from exception trace arguments.
 - Required ext-curl and libcurl 8.3.0 or newer for the built-in transport and selected Guzzle's cURL handler explicitly to prevent an unbounded PHP-stream response-header fallback.
 - Limited response bytes to 2 MiB by default and added a configurable JSON structural token budget before decoding to avoid memory exhaustion on compact, wide payloads.
 - Limited canonical query strings to 1,024 parameters, 64 KiB and 65,536 visited input entries before sorting or dispatch, including omitted nulls and empty arrays.

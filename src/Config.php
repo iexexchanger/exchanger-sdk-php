@@ -18,6 +18,10 @@ final readonly class Config
 
     public const int DEFAULT_MAX_RESPONSE_TOKENS = 50_000;
 
+    public const int DEFAULT_MAX_UPLOAD_BYTES = 67_108_864;
+
+    public const int DEFAULT_MAX_REQUEST_BODY_BYTES = 4_194_304;
+
     public string $origin;
 
     public RequestOptions $requestOptions;
@@ -33,6 +37,8 @@ final readonly class Config
      * @param int $timeoutSeconds Total timeout for the default Guzzle transport.
      * @param int $connectTimeoutSeconds Connection timeout for the default Guzzle transport.
      * @param int $maxResponseTokens Maximum JSON structural tokens accepted before decoding.
+     * @param int $maxUploadBytes Maximum file-content bytes accepted for a multipart request.
+     * @param int $maxRequestBodyBytes Maximum JSON request bytes accepted before dispatch.
      *
      * @throws InvalidArgumentException If the origin or locale is invalid.
      */
@@ -45,9 +51,11 @@ final readonly class Config
         public int $timeoutSeconds = 30,
         public int $connectTimeoutSeconds = 5,
         public int $maxResponseTokens = self::DEFAULT_MAX_RESPONSE_TOKENS,
+        public int $maxUploadBytes = self::DEFAULT_MAX_UPLOAD_BYTES,
+        public int $maxRequestBodyBytes = self::DEFAULT_MAX_REQUEST_BODY_BYTES,
     ) {
-        if ($maxResponseBytes < 1 || $timeoutSeconds < 1 || $connectTimeoutSeconds < 1 || $maxResponseTokens < 1) {
-            throw new InvalidArgumentException('Response and transport limits must be positive integers.');
+        if ($maxResponseBytes < 1 || $timeoutSeconds < 1 || $connectTimeoutSeconds < 1 || $maxResponseTokens < 1 || $maxUploadBytes < 1 || $maxRequestBodyBytes < 1) {
+            throw new InvalidArgumentException('Response, upload, and transport limits must be positive integers.');
         }
 
         $parts = parse_url($origin);

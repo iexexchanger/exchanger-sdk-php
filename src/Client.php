@@ -49,7 +49,7 @@ final readonly class Client
      * @param Config $config
      * @param ClientInterface|null $transport
      * @param RequestFactoryInterface|null $requestFactory
-     * @param StreamFactoryInterface|null $streamFactory Optional factory for JSON and upload bodies.
+     * @param StreamFactoryInterface|null $streamFactory Optional factory for JSON bodies. Uploads use a bounded temporary stream.
      */
     public function __construct(
         #[SensitiveParameter] Config $config,

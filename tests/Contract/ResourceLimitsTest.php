@@ -7,11 +7,17 @@ namespace IEXExchanger\Sdk\Tests\Contract;
 use GuzzleHttp\Psr7\Response as HttpResponse;
 use GuzzleHttp\Psr7\HttpFactory;
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
+use IEXExchanger\Sdk\Api\Exchange\CreateOrderRequest;
+use IEXExchanger\Sdk\Api\Exchange\QuoteRequest;
 use IEXExchanger\Sdk\Config;
+use IEXExchanger\Sdk\Client;
+use IEXExchanger\Sdk\Credentials;
+use IEXExchanger\Sdk\Api\Upload;
 use IEXExchanger\Sdk\Internal\Http\CanonicalQuery;
 use IEXExchanger\Sdk\Internal\Http\Executor;
 use IEXExchanger\Sdk\Internal\Http\ResponseDecoder;
 use InvalidArgumentException;
+use JsonSerializable;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
@@ -22,6 +28,218 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class ResourceLimitsTest extends TestCase
 {
+    /**
+     * Accepts a file at the configured boundary and rejects the next byte before dispatch.
+     */
+    public function testUploadByteBudgetAtExecutorBoundary(): void
+    {
+        $transport = new class (self::envelope([])) implements ClientInterface {
+            public int $calls = 0;
+
+            /**
+             * Stores a valid response for accepted uploads.
+             *
+             * @param string $body
+             */
+            public function __construct(private string $body)
+            {
+            }
+
+            /**
+             * Counts requests after multipart preparation.
+             *
+             * @param RequestInterface $request
+             * @return ResponseInterface
+             */
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                $this->calls++;
+
+                return new HttpResponse(200, [], $this->body);
+            }
+        };
+        $executor = new Executor(
+            new Config('https://example.test', maxUploadBytes: 4),
+            $transport,
+            new HttpFactory(),
+        );
+
+        $executor->request('POST', '/private/upload', false, null, ResponseDecoder::list(...), upload: new Upload('file.txt', 'abcd'));
+        self::assertSame(1, $transport->calls);
+
+        try {
+            $executor->request('POST', '/private/upload', false, null, ResponseDecoder::list(...), upload: new Upload('file.txt', 'abcde'));
+            self::fail('A file above the configured limit must fail before dispatch.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString('file size limit', $exception->getMessage());
+        }
+
+        self::assertSame(1, $transport->calls);
+    }
+
+    /**
+     * Applies the same pre-dispatch file bound to all three public upload services.
+     */
+    public function testAllUploadServicesRejectOversizedFilesBeforeDispatch(): void
+    {
+        $transport = new class (self::envelope([])) implements ClientInterface {
+            public int $calls = 0;
+
+            /**
+             * Stores a valid response if an upload unexpectedly reaches dispatch.
+             *
+             * @param string $body
+             */
+            public function __construct(private string $body)
+            {
+            }
+
+            /**
+             * Signals unexpected dispatch after an oversized upload.
+             *
+             * @param RequestInterface $request
+             * @return ResponseInterface
+             */
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                $this->calls++;
+
+                return new HttpResponse(200, [], $this->body);
+            }
+        };
+        $client = new Client(
+            new Config('https://example.test', new Credentials('1|synthetic-token', 'synthetic-secret'), maxUploadBytes: 4),
+            $transport,
+            new HttpFactory(),
+        );
+        $file = new Upload('file.txt', 'abcde');
+
+        foreach ([
+            static fn () => $client->exchange()->uploadRouteFieldFile(1, 'in', 1, $file),
+            static fn () => $client->orders()->attachReceipt(1, $file, 'fixture-key'),
+            static fn () => $client->verification()->commitUploadIntent('fixture-intent', $file),
+        ] as $send) {
+            try {
+                $send();
+                self::fail('The oversized file must be rejected by every upload service.');
+            } catch (InvalidArgumentException $exception) {
+                self::assertStringContainsString('file size limit', $exception->getMessage());
+            }
+        }
+
+        self::assertSame(0, $transport->calls);
+    }
+
+    /**
+     * Rejects raw and structured JSON before dispatch when their request budget is exceeded.
+     */
+    public function testJsonRequestBudgetStopsOversizedBodiesBeforeDispatch(): void
+    {
+        $transport = new class (self::envelope([])) implements ClientInterface {
+            public int $calls = 0;
+
+            /**
+             * Stores a valid response for the one accepted JSON request.
+             *
+             * @param string $body
+             */
+            public function __construct(private string $body)
+            {
+            }
+
+            /**
+             * Counts valid requests delivered to the transport.
+             *
+             * @param RequestInterface $request
+             * @return ResponseInterface
+             */
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                $this->calls++;
+
+                return new HttpResponse(200, [], $this->body);
+            }
+        };
+        $executor = new Executor(
+            new Config('https://example.test', maxRequestBodyBytes: 12),
+            $transport,
+            new HttpFactory(),
+        );
+
+        self::assertSame('{"x":"abcd"}', Executor::encodeJson(['x' => 'abcd'], 12));
+        $executor->request('POST', '/private/example', false, null, ResponseDecoder::list(...), body: ['x' => 'abcd']);
+        self::assertSame(1, $transport->calls);
+
+        foreach (['{"x":"abcde"}', ['x' => 'abcde'], ['x' => str_repeat('a', 13)]] as $body) {
+            try {
+                $executor->request('POST', '/private/example', false, null, ResponseDecoder::list(...), body: $body);
+                self::fail('The oversized JSON body must fail before dispatch.');
+            } catch (InvalidArgumentException $exception) {
+                self::assertStringContainsString('body size limit', $exception->getMessage());
+            }
+        }
+
+        self::assertSame(1, $transport->calls);
+    }
+
+    /**
+     * Rejects custom serializers before they can expand beyond the source budget.
+     */
+    public function testJsonRequestBudgetRejectsCustomSerializerExpansion(): void
+    {
+        $body = new class () extends \stdClass implements JsonSerializable {
+            public bool $called = false;
+
+            /**
+             * Would expand an apparently small object into a large payload.
+             *
+             * @return array<string, string>
+             */
+            public function jsonSerialize(): array
+            {
+                $this->called = true;
+
+                return ['data' => str_repeat('x', 1_000_000)];
+            }
+        };
+
+        foreach ([$body, ['nested' => $body]] as $input) {
+            try {
+                Executor::encodeJson($input, 128);
+                self::fail('A custom serializer must be rejected before it is called.');
+            } catch (InvalidArgumentException $exception) {
+                self::assertStringContainsString('standard objects', $exception->getMessage());
+            }
+        }
+
+        self::assertFalse($body->called);
+    }
+
+    /**
+     * Applies the same explicit JSON budget when callers persist order bytes for retries.
+     */
+    public function testOrderRequestJsonExportUsesConfiguredBudget(): void
+    {
+        $order = new CreateOrderRequest(new QuoteRequest('1', routeId: 1), fromRequisite: 'customer-reference');
+        $encoded = $order->toJson();
+
+        self::assertSame($encoded, $order->toJson(strlen($encoded)));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('body size limit');
+        $order->toJson(strlen($encoded) - 1);
+    }
+
+    /**
+     * Stops a very wide structured body before constructing encoded JSON.
+     */
+    public function testJsonRequestBudgetBoundsStructuralNodes(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('structural node limit');
+        Executor::encodeJson(array_fill(0, 50_000, null));
+    }
+
     /**
      * Accepts the final allowed query parameter and rejects the next one.
      */

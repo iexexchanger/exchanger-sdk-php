@@ -11,6 +11,40 @@ $requestUri = $_SERVER['REQUEST_URI'] ?? null;
 $path = parse_url(is_string($requestUri) ? $requestUri : '', PHP_URL_PATH);
 $locale = $_SERVER['HTTP_X_LOCALE'] ?? null;
 
+if ($path === '/api/v3/private/test-upload') {
+    $file = $_FILES['file'] ?? null;
+    $temporaryPath = is_array($file) ? ($file['tmp_name'] ?? null) : null;
+    if (
+        ($_SERVER['REQUEST_METHOD'] ?? null) !== 'POST'
+        || ($_SERVER['HTTP_AUTHORIZATION'] ?? null) !== 'Bearer 7|synthetic-loopback-token'
+        || !is_string($temporaryPath)
+        || !is_uploaded_file($temporaryPath)
+    ) {
+        http_response_code(400);
+
+        return;
+    }
+
+    header('Content-Type: application/json');
+    echo json_encode([
+        'state' => 0,
+        'message' => 'OK',
+        'result' => [
+            'filename' => $file['name'],
+            'content_type' => $file['type'],
+            'size_bytes' => $file['size'],
+            'sha256' => hash_file('sha256', $temporaryPath),
+        ],
+        'meta' => [
+            'request_id' => 'req-upload-accepted',
+            'correlation_id' => 'corr-upload-accepted',
+            'timestamp' => '2026-12-05T14:00:00+04:00',
+        ],
+    ], JSON_THROW_ON_ERROR);
+
+    return;
+}
+
 if ($path === '/api/v3/ping' && $locale === 'fr') {
     header('Location: /api/v3/private/ping', true, 302);
 

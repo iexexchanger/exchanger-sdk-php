@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api\Partner;
 
 use InvalidArgumentException;
+use SensitiveParameter;
 
 /**
  * Supplies the destination and optional exact debit amount for a payout or preview.
@@ -20,7 +21,7 @@ final readonly class PartnerPayoutCreateRequest
      *
      * @throws InvalidArgumentException If the currency ID or amount cannot be represented by the API.
      */
-    public function __construct(public int $currencyId, public string $wallet, public ?string $amount = null)
+    public function __construct(public int $currencyId, #[SensitiveParameter] public string $wallet, #[SensitiveParameter] public ?string $amount = null)
     {
         if ($currencyId < 1) {
             throw new InvalidArgumentException('A payout currency ID must be positive.');

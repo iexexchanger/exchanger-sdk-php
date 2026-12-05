@@ -7,6 +7,7 @@ namespace IEXExchanger\Sdk\Api\Webhooks;
 use IEXExchanger\Sdk\Api\RequestOptions;
 use IEXExchanger\Sdk\Api\Response;
 use IEXExchanger\Sdk\Internal\Http\Executor;
+use SensitiveParameter;
 
 /**
  * Manages webhook subscriptions, test events, and delivery history.
@@ -59,7 +60,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EndpointResult>
      */
-    public function create(CreateRequest $input, ?RequestOptions $options = null): Response
+    public function create(#[SensitiveParameter] CreateRequest $input, ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -79,7 +80,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EndpointResult>
      */
-    public function update(string $endpointId, UpdateRequest $input, ?RequestOptions $options = null): Response
+    public function update(string $endpointId, #[SensitiveParameter] UpdateRequest $input, ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'PATCH',
@@ -130,7 +131,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<TestResult>
      */
-    public function test(?TestRequest $input = null, ?RequestOptions $options = null): Response
+    public function test(#[SensitiveParameter] ?TestRequest $input = null, ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -149,7 +150,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EventsResult>
      */
-    public function listEvents(array $query = [], ?RequestOptions $options = null): Response
+    public function listEvents(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
     {
         return $this->executor->request('GET', self::PATH.'/events', true, $options, EventsResult::fromPayload(...), $query);
     }
@@ -179,7 +180,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<DeliveriesResult>
      */
-    public function listDeliveries(array $query = [], ?RequestOptions $options = null): Response
+    public function listDeliveries(#[SensitiveParameter] array $query = [], ?RequestOptions $options = null): Response
     {
         return $this->executor->request('GET', self::PATH.'/deliveries', true, $options, DeliveriesResult::fromPayload(...), $query);
     }

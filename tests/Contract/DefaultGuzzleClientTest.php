@@ -8,12 +8,16 @@ use Closure;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\HttpFactory;
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\Exception\TransportException;
 use IEXExchanger\Sdk\Client;
 use IEXExchanger\Sdk\Config;
 use IEXExchanger\Sdk\Credentials;
+use IEXExchanger\Sdk\Api\Upload;
 use IEXExchanger\Sdk\Internal\Http\BoundedGuzzleTransport;
+use IEXExchanger\Sdk\Internal\Http\Executor;
+use IEXExchanger\Sdk\Internal\Http\ResponseDecoder;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RuntimeException;
@@ -23,6 +27,35 @@ use RuntimeException;
  */
 final class DefaultGuzzleClientTest extends TestCase
 {
+    /**
+     * Sends a streamed multipart body through the real cURL handler.
+     */
+    public function testDefaultTransportStreamsMultipartUpload(): void
+    {
+        $this->withServer(function (string $origin): void {
+            $config = new Config(
+                origin: $origin,
+                credentials: new Credentials('7|synthetic-loopback-token', 'synthetic-loopback-hmac-secret'),
+                allowInsecureLoopback: true,
+            );
+            $executor = new Executor($config, new BoundedGuzzleTransport($config), new HttpFactory());
+            $contents = "\0binary\r\nfixture\xFF";
+            $response = $executor->request(
+                'POST',
+                '/private/test-upload',
+                true,
+                null,
+                ResponseDecoder::object(...),
+                upload: new Upload('fixture.bin', $contents, 'application/octet-stream'),
+            );
+
+            self::assertSame('fixture.bin', $response->result->filename);
+            self::assertSame('application/octet-stream', $response->result->content_type);
+            self::assertSame(strlen($contents), $response->result->size_bytes);
+            self::assertSame(hash('sha256', $contents), $response->result->sha256);
+        });
+    }
+
     /**
      * Keeps the default handler on cURL instead of Guzzle's stream fallback.
      */

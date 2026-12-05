@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Api\Exchange;
 
+use IEXExchanger\Sdk\Config;
 use IEXExchanger\Sdk\Internal\Http\Executor;
 use InvalidArgumentException;
+use SensitiveParameter;
 use stdClass;
 
 /**
@@ -37,21 +39,21 @@ final readonly class CreateOrderRequest
      * @param string|null $deviceType
      */
     public function __construct(
-        public QuoteRequest $quote,
-        public ?string $fromRequisite = null,
-        public ?string $toRequisite = null,
+        #[SensitiveParameter] public QuoteRequest $quote,
+        #[SensitiveParameter] public ?string $fromRequisite = null,
+        #[SensitiveParameter] public ?string $toRequisite = null,
         public ?RouteSnapshot $snapshot = null,
-        public array|stdClass|null $fieldsIn = null,
-        public array|stdClass|null $fieldsOut = null,
-        public array|stdClass|null $directionFields = null,
-        public array|stdClass|null $userFields = null,
-        public array|stdClass|null $extraOut = null,
+        #[SensitiveParameter] public array|stdClass|null $fieldsIn = null,
+        #[SensitiveParameter] public array|stdClass|null $fieldsOut = null,
+        #[SensitiveParameter] public array|stdClass|null $directionFields = null,
+        #[SensitiveParameter] public array|stdClass|null $userFields = null,
+        #[SensitiveParameter] public array|stdClass|null $extraOut = null,
         public ?string $outcomeAmount = null,
         public ?string $receiveAmount = null,
-        public ?string $incomeAccount = null,
-        public ?string $outcomeAccount = null,
+        #[SensitiveParameter] public ?string $incomeAccount = null,
+        #[SensitiveParameter] public ?string $outcomeAccount = null,
         public ?string $country = null,
-        public ?array $handover = null,
+        #[SensitiveParameter] public ?array $handover = null,
         public ?string $deviceType = null,
     ) {
         foreach ([$outcomeAmount, $receiveAmount] as $amount) {
@@ -125,13 +127,14 @@ final readonly class CreateOrderRequest
     /**
      * Encodes the order once so an application can persist the exact bytes for retries.
      *
+     * @param int $maxBytes Maximum encoded JSON bytes, matching the intended client's request limit.
      * @return string
      *
-     * @throws InvalidArgumentException If a dynamic field cannot be represented as JSON.
+     * @throws InvalidArgumentException If a dynamic field cannot be represented or exceeds the JSON budget.
      */
-    public function toJson(): string
+    public function toJson(int $maxBytes = Config::DEFAULT_MAX_REQUEST_BODY_BYTES): string
     {
-        return Executor::encodeJson($this->toPayload());
+        return Executor::encodeJson($this->toPayload(), $maxBytes);
     }
 
     /**
