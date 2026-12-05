@@ -9,7 +9,9 @@ use IEXExchanger\Sdk\Api\Account\ClientProfile;
 use IEXExchanger\Sdk\Api\Account\Review;
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\Partner\PartnerExchange;
+use IEXExchanger\Sdk\Api\Partner\PartnerIdentity;
 use IEXExchanger\Sdk\Api\Partner\PartnerProfile;
+use IEXExchanger\Sdk\Api\Partner\PartnerProgram;
 use IEXExchanger\Sdk\Api\Partner\PartnerReferral;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Api\Verification\UploadIntent;
@@ -128,6 +130,48 @@ final class TypedAccountPartnerVerificationTest extends TestCase
         self::assertSame('0.000000000000000001', $profile->statistics->exchanges->byCurrency[0]->bonusSum);
         self::assertSame('2.75', $profile->statistics->payouts->byCurrency[0]->pendingAmount);
         self::assertSame('20.01', $profile->statistics->ledger->referralTotalEarned);
+    }
+
+    /**
+     * Rejects a program percentage whose valid JSON exponent overflows a PHP float.
+     *
+     * @return void
+     */
+    public function testPartnerProgramRejectsOverflowedJsonPercentage(): void
+    {
+        $payload = json_decode(
+            '{"id":2,"name":null,"title":null,"description":null,"percent":1e999,"minimum_accrual":"0"}',
+            false,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        self::assertInstanceOf(stdClass::class, $payload);
+
+        $this->expectException(ProtocolException::class);
+        $this->expectExceptionMessage('The API result has an invalid percent field.');
+
+        PartnerProgram::fromPayload($payload, self::metadata());
+    }
+
+    /**
+     * Rejects a partner percentage whose valid JSON exponent overflows to negative infinity.
+     *
+     * @return void
+     */
+    public function testPartnerIdentityRejectsOverflowedJsonPercentage(): void
+    {
+        $payload = json_decode(
+            '{"id":2,"name":"Partner","email":"partner@example.test","method":1,"personal_percent":-1e999,"max_percent":20}',
+            false,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        self::assertInstanceOf(stdClass::class, $payload);
+
+        $this->expectException(ProtocolException::class);
+        $this->expectExceptionMessage('The API result has an invalid personal_percent field.');
+
+        PartnerIdentity::fromPayload($payload, self::metadata());
     }
 
     /**

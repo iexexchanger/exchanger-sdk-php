@@ -52,7 +52,7 @@ final readonly class ResponseDecoder
      * @throws ApiException If the API returned a structured rejection.
      * @throws ProtocolException If the status, body, or envelope does not match the API contract.
      */
-    public function decode(#[SensitiveParameter] ResponseInterface $http, callable $decodeResult): Response
+    public function decode(#[SensitiveParameter] ResponseInterface $http, #[SensitiveParameter] callable $decodeResult): Response
     {
         $status = $http->getStatusCode();
         $headers = $http->getHeaders();
@@ -119,9 +119,9 @@ final readonly class ResponseDecoder
                 // A fresh exception keeps the useful field message but drops
                 // trace frames whose arguments held the raw result object.
                 throw new ProtocolException($exception->getMessage(), $metadata);
-            } catch (TypeError) {
-                // A malformed value can violate a DTO constructor signature.
-                // Do not chain its trace, which may contain raw response data.
+            } catch (TypeError|JsonException) {
+                // Malformed values can violate a DTO type or fail JSON re-encoding.
+                // Do not chain either trace, which may contain raw response data.
                 throw new ProtocolException('The API operation result could not be decoded.', $metadata);
             }
 

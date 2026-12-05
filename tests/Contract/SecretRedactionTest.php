@@ -10,6 +10,7 @@ use IEXExchanger\Sdk\Api\Account\ReviewCreateRequest;
 use IEXExchanger\Sdk\Api\Exchange\CreateOrderRequest;
 use IEXExchanger\Sdk\Api\Exchange\PaymentInstructions;
 use IEXExchanger\Sdk\Api\Exchange\QuoteRequest;
+use IEXExchanger\Sdk\Api\Exchange\RouteSnapshot;
 use IEXExchanger\Sdk\Api\Exception\ApiException;
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\Exception\TransportException;
@@ -131,6 +132,83 @@ final class SecretRedactionTest extends TestCase
                 self::assertStringNotContainsString($account, $trace);
                 self::assertStringNotContainsString($header, $trace);
                 self::assertStringNotContainsString($filter, $trace);
+            }
+        } finally {
+            if ($previous !== false) {
+                ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
+    }
+
+    /**
+     * Removes raw snapshot data from traces when a valid JSON exponent overflows a PHP float.
+     */
+    public function testUnrepresentableRouteSnapshotHasSanitizedDecoderAndDirectTraces(): void
+    {
+        $body = <<<'JSON'
+{"state":0,"message":"OK","meta":{"request_id":"snapshot-request","correlation_id":"snapshot-correlation","timestamp":"2026-12-05T14:00:00+04:00"},"result":{"version":"route-snapshot-v1","route_id":7,"hash":"hash","expiry_signature":"signature","generated_at":"2026-12-05T14:00:00Z","expires_at":"2026-12-05T15:00:00Z","huge":1e999,"sibling":"snapshot-sibling-trace-canary"}}
+JSON;
+        $header = 'snapshot-header-trace-canary';
+        $decoded = json_decode($body, false, 512, JSON_THROW_ON_ERROR);
+
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            foreach ([
+                static fn () => (new ResponseDecoder())->decode(
+                    new HttpResponse(200, ['X-Private-Diagnostic' => $header], $body),
+                    RouteSnapshot::fromPayload(...),
+                ),
+                static fn () => RouteSnapshot::fromPayload(
+                    $decoded->result,
+                    new ResponseMetadata(200, ['X-Private-Diagnostic' => [$header]]),
+                ),
+            ] as $decode) {
+                try {
+                    $decode();
+                    self::fail('An unrepresentable snapshot must be rejected.');
+                } catch (ProtocolException $exception) {
+                    self::assertStringContainsString('route snapshot cannot be represented', $exception->getMessage());
+                    self::assertNull($exception->getPrevious());
+                    self::assertSame($header, $exception->metadata->header('X-Private-Diagnostic'));
+
+                    $trace = print_r($exception->getTrace(), true).var_export($exception->getTrace(), true);
+                    self::assertStringNotContainsString('snapshot-sibling-trace-canary', $trace);
+                    self::assertStringNotContainsString($header, $trace);
+                }
+            }
+        } finally {
+            if ($previous !== false) {
+                ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
+    }
+
+    /**
+     * Treats native JSON errors from any result decoder as sanitized protocol failures.
+     */
+    public function testResultJsonExceptionDoesNotRetainRawDecoderArguments(): void
+    {
+        $body = <<<'JSON'
+{"state":0,"message":"OK","meta":{"request_id":"result-request","correlation_id":"result-correlation","timestamp":"2026-12-05T14:00:00+04:00"},"result":{"private":"decoder-result-trace-canary","huge":1e999}}
+JSON;
+        $header = 'decoder-header-trace-canary';
+
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            try {
+                (new ResponseDecoder())->decode(
+                    new HttpResponse(200, ['X-Private-Diagnostic' => $header], $body),
+                    static fn (mixed $result, ResponseMetadata $metadata): string => json_encode($result, JSON_THROW_ON_ERROR),
+                );
+                self::fail('A result decoder JSON error must be converted to a protocol error.');
+            } catch (ProtocolException $exception) {
+                self::assertSame('The API operation result could not be decoded.', $exception->getMessage());
+                self::assertNull($exception->getPrevious());
+                self::assertSame($header, $exception->metadata->header('X-Private-Diagnostic'));
+
+                $trace = print_r($exception->getTrace(), true).var_export($exception->getTrace(), true);
+                self::assertStringNotContainsString('decoder-result-trace-canary', $trace);
+                self::assertStringNotContainsString($header, $trace);
             }
         } finally {
             if ($previous !== false) {

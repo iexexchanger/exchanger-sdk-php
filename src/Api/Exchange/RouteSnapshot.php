@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Api\Exchange;
 
+use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use JsonException;
 use LogicException;
+use SensitiveParameter;
 use stdClass;
 
 /**
@@ -48,21 +50,27 @@ final readonly class RouteSnapshot
      * @param ResponseMetadata $metadata
      * @return self
      *
-     * @throws JsonException If the supplied object cannot be represented in JSON.
+     * @throws ProtocolException If the supplied object cannot be represented in JSON.
      */
-    public static function fromPayload(mixed $payload, ResponseMetadata $metadata): self
+    public static function fromPayload(#[SensitiveParameter] mixed $payload, #[SensitiveParameter] ResponseMetadata $metadata): self
     {
         $payload = ExchangePayload::object($payload, $metadata);
 
-        return new self(
-            version: ExchangePayload::string($payload->version ?? null, 'version', $metadata),
-            routeId: ExchangePayload::integer($payload->route_id ?? null, 'route_id', $metadata),
-            hash: ExchangePayload::string($payload->hash ?? null, 'hash', $metadata),
-            expirySignature: ExchangePayload::string($payload->expiry_signature ?? null, 'expiry_signature', $metadata),
-            generatedAt: ExchangePayload::string($payload->generated_at ?? null, 'generated_at', $metadata),
-            expiresAt: ExchangePayload::string($payload->expires_at ?? null, 'expires_at', $metadata),
-            json: json_encode($payload, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION),
-        );
+        try {
+            return new self(
+                version: ExchangePayload::string($payload->version ?? null, 'version', $metadata),
+                routeId: ExchangePayload::integer($payload->route_id ?? null, 'route_id', $metadata),
+                hash: ExchangePayload::string($payload->hash ?? null, 'hash', $metadata),
+                expirySignature: ExchangePayload::string($payload->expiry_signature ?? null, 'expiry_signature', $metadata),
+                generatedAt: ExchangePayload::string($payload->generated_at ?? null, 'generated_at', $metadata),
+                expiresAt: ExchangePayload::string($payload->expires_at ?? null, 'expires_at', $metadata),
+                json: json_encode($payload, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION),
+            );
+        } catch (JsonException) {
+            // JSON can decode an overflowing exponent to INF, which cannot be
+            // encoded again. Discard the native trace containing the snapshot.
+            throw new ProtocolException('The exchange route snapshot cannot be represented as JSON.', $metadata);
+        }
     }
 
     /**

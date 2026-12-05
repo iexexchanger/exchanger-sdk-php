@@ -182,7 +182,8 @@ final readonly class Payload
     }
 
     /**
-     * Returns a JSON number for a field whose contract permits a fractional number.
+     * Returns a finite JSON number for a field whose contract permits a fractional number.
+     * PHP can decode an overflowing JSON exponent as infinity, which is not a usable API value.
      *
      * @param string $key
      * @return int|float
@@ -191,7 +192,9 @@ final readonly class Payload
     {
         $value = $this->value($key);
 
-        return is_int($value) || is_float($value) ? $value : $this->invalid($key);
+        return is_int($value) || (is_float($value) && is_finite($value))
+            ? $value
+            : $this->invalid($key);
     }
 
     /**
