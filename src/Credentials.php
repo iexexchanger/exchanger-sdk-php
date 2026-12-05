@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk;
 
+use IEXExchanger\Sdk\Internal\SensitiveString;
 use InvalidArgumentException;
 use SensitiveParameter;
 
@@ -13,6 +14,10 @@ use SensitiveParameter;
  */
 final readonly class Credentials
 {
+    private SensitiveString $bearerToken;
+
+    private SensitiveString $hmacSecret;
+
     /**
      * Validates that the token is safe to use as a single HTTP header value.
      *
@@ -22,12 +27,15 @@ final readonly class Credentials
      * @throws InvalidArgumentException If either credential is missing or the token contains non-visible ASCII.
      */
     public function __construct(
-        #[SensitiveParameter] private string $bearerToken,
-        #[SensitiveParameter] private string $hmacSecret,
+        #[SensitiveParameter] string $bearerToken,
+        #[SensitiveParameter] string $hmacSecret,
     ) {
         if (preg_match('/\A[\x21-\x7e]+\z/', $bearerToken) !== 1 || $hmacSecret === '') {
             throw new InvalidArgumentException('A valid Bearer token and a non-empty HMAC secret are required.');
         }
+
+        $this->bearerToken = new SensitiveString($bearerToken);
+        $this->hmacSecret = new SensitiveString($hmacSecret);
     }
 
     /**
@@ -37,7 +45,7 @@ final readonly class Credentials
      */
     public function bearerToken(): string
     {
-        return $this->bearerToken;
+        return $this->bearerToken->reveal();
     }
 
     /**
@@ -47,7 +55,7 @@ final readonly class Credentials
      */
     public function hmacSecret(): string
     {
-        return $this->hmacSecret;
+        return $this->hmacSecret->reveal();
     }
 
     /**

@@ -14,6 +14,8 @@ use SensitiveParameter;
  */
 final readonly class Config
 {
+    public const int DEFAULT_MAX_RESPONSE_BYTES = 134_217_728;
+
     public string $origin;
 
     public RequestOptions $requestOptions;
@@ -25,6 +27,9 @@ final readonly class Config
      * @param Credentials|null $credentials Required by the signed endpoint.
      * @param string|null $locale The default API response locale.
      * @param bool $allowInsecureLoopback Allows HTTP on localhost, 127.0.0.1, or [::1].
+     * @param int $maxResponseBytes Maximum accepted response body size. The default transport also enforces it during download.
+     * @param int $timeoutSeconds Total timeout for the default Guzzle transport.
+     * @param int $connectTimeoutSeconds Connection timeout for the default Guzzle transport.
      *
      * @throws InvalidArgumentException If the origin or locale is invalid.
      */
@@ -33,7 +38,14 @@ final readonly class Config
         #[SensitiveParameter] public ?Credentials $credentials = null,
         ?string $locale = null,
         bool $allowInsecureLoopback = false,
+        public int $maxResponseBytes = self::DEFAULT_MAX_RESPONSE_BYTES,
+        public int $timeoutSeconds = 30,
+        public int $connectTimeoutSeconds = 5,
     ) {
+        if ($maxResponseBytes < 1 || $timeoutSeconds < 1 || $connectTimeoutSeconds < 1) {
+            throw new InvalidArgumentException('Response and transport limits must be positive integers.');
+        }
+
         $parts = parse_url($origin);
         if (
             $parts === false

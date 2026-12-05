@@ -12,6 +12,28 @@ use stdClass;
  *
  * Supply either a route ID, both payment-system IDs, or both currency codes.
  * Amounts are decimal strings so the request never passes through floating-point arithmetic.
+ *
+ * @phpstan-type QuotePayload array{
+ *     amount: string,
+ *     route_id?: int,
+ *     direction_id?: int,
+ *     from_currency_id?: int,
+ *     to_currency_id?: int,
+ *     income_payment_system?: int,
+ *     outcome_payment_system?: int,
+ *     from?: string,
+ *     to?: string,
+ *     from_code?: string,
+ *     to_code?: string,
+ *     city_id?: int,
+ *     type_rate?: int|string,
+ *     selected_fees?: list<array{id: int, scope?: 'common'|'individual'}>|stdClass,
+ *     checkbox_agreements?: stdClass,
+ *     card_verification_required?: bool,
+ *     promo_code?: string,
+ *     selected_fee_type?: string,
+ *     selector_fees?: list<mixed>|stdClass
+ * }
  */
 final readonly class QuoteRequest
 {
@@ -67,7 +89,7 @@ final readonly class QuoteRequest
     /**
      * Maps non-null inputs to their wire names while retaining zero and false values.
      *
-     * @return array<string, mixed>
+     * @return QuotePayload
      */
     public function toPayload(): array
     {

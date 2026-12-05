@@ -226,7 +226,7 @@ final class PlatformPingTest extends TestCase
     }
 
     /**
-     * Rejects a response over the ping body limit and preserves only HTTP metadata.
+     * Rejects a response over the configured body limit and preserves HTTP metadata.
      */
     public function testOversizedResponseRetainsTraceHeadersWithoutDecodingTheBody(): void
     {
@@ -241,7 +241,7 @@ final class PlatformPingTest extends TestCase
                 'X-Request-Id' => 'http-request-id',
                 'X-Correlation-Id' => 'http-correlation-id',
             ]),
-        ], $history);
+        ], $history, maxResponseBytes: 1_000_000);
 
         try {
             $client->platform()->ping();
@@ -332,9 +332,15 @@ final class PlatformPingTest extends TestCase
      *
      * @param list<ResponseInterface|Throwable|callable(RequestInterface): never> $queue
      * @param list<RequestInterface> $history
+     * @param bool $authenticated
+     * @param int $maxResponseBytes
      */
-    private function client(array $queue, array &$history, bool $authenticated = true): Client
-    {
+    private function client(
+        array $queue,
+        array &$history,
+        bool $authenticated = true,
+        int $maxResponseBytes = Config::DEFAULT_MAX_RESPONSE_BYTES,
+    ): Client {
         $handler = HandlerStack::create(new MockHandler($queue));
         $handler->push(Middleware::mapRequest(static function (RequestInterface $request) use (&$history): RequestInterface {
             $history[] = $request;
@@ -349,6 +355,7 @@ final class PlatformPingTest extends TestCase
                     ? new Credentials(bearerToken: self::TOKEN, hmacSecret: self::HMAC_SECRET)
                     : null,
                 locale: 'ru',
+                maxResponseBytes: $maxResponseBytes,
             ),
             new HttpClient(['handler' => $handler]),
             new HttpFactory(),

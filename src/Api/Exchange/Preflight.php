@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Api\Exchange;
 
+use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use stdClass;
 
@@ -19,10 +20,10 @@ final readonly class Preflight
      *
      * @param bool $allowed
      * @param bool $canCreateOrder
-     * @param stdClass $checks
-     * @param list<stdClass> $missingFields
-     * @param stdClass $validationErrors
-     * @param list<stdClass> $validationIssues
+     * @param PreflightChecks $checks
+     * @param list<PreflightMissingField> $missingFields
+     * @param array<string, list<string>> $validationErrors
+     * @param list<PreflightValidationIssue> $validationIssues
      * @param Quote $quote
      * @param RouteSnapshot $snapshot
      * @param stdClass $wire The complete extensible JSON object returned by the API.
@@ -30,9 +31,9 @@ final readonly class Preflight
     public function __construct(
         public bool $allowed,
         public bool $canCreateOrder,
-        public stdClass $checks,
+        public PreflightChecks $checks,
         public array $missingFields,
-        public stdClass $validationErrors,
+        public array $validationErrors,
         public array $validationIssues,
         public Quote $quote,
         public RouteSnapshot $snapshot,
@@ -53,13 +54,32 @@ final readonly class Preflight
     {
         $payload = ExchangePayload::object($payload, $metadata);
 
+        $errors = $payload->validation_errors ?? null;
+        if ($errors === []) {
+            $errors = new stdClass();
+        }
+
+        $errorFields = get_object_vars(ExchangePayload::object($errors, $metadata));
+        $validationErrors = [];
+        foreach ($errorFields as $field => $messages) {
+            if (! is_string($field)) {
+                throw new ProtocolException('A validation field name must be a string.', $metadata);
+            }
+
+            $validationErrors[$field] = ExchangePayload::mapList(
+                $messages,
+                $metadata,
+                static fn (mixed $message): string => ExchangePayload::string($message, 'validation_errors', $metadata),
+            );
+        }
+
         return new self(
             allowed: ExchangePayload::boolean($payload->allowed ?? null, 'allowed', $metadata),
             canCreateOrder: ExchangePayload::boolean($payload->can_create_order ?? null, 'can_create_order', $metadata),
-            checks: ExchangePayload::object($payload->checks ?? null, $metadata),
-            missingFields: ExchangePayload::mapList($payload->missing_fields ?? null, $metadata, ExchangePayload::object(...)),
-            validationErrors: ExchangePayload::object($payload->validation_errors ?? null, $metadata),
-            validationIssues: ExchangePayload::mapList($payload->validation_issues ?? null, $metadata, ExchangePayload::object(...)),
+            checks: PreflightChecks::fromPayload($payload->checks ?? null, $metadata),
+            missingFields: ExchangePayload::mapList($payload->missing_fields ?? null, $metadata, PreflightMissingField::fromPayload(...)),
+            validationErrors: $validationErrors,
+            validationIssues: ExchangePayload::mapList($payload->validation_issues ?? null, $metadata, PreflightValidationIssue::fromPayload(...)),
             quote: Quote::fromPayload($payload->quote ?? null, $metadata),
             snapshot: RouteSnapshot::fromPayload($payload->snapshot ?? null, $metadata),
             wire: $payload,

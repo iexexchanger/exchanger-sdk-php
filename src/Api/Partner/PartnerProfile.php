@@ -6,7 +6,6 @@ namespace IEXExchanger\Sdk\Api\Partner;
 
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Internal\Http\Payload;
-use stdClass;
 
 /**
  * Reports the partner identity, referral link, current program, and its balances and statistics.
@@ -20,14 +19,14 @@ final readonly class PartnerProfile
      * @param PartnerReferralLink $referralLink
      * @param PartnerProgram|null $program
      * @param PartnerBalance $balance
-     * @param stdClass $statistics
+     * @param PartnerStatisticsSummary $statistics
      */
     public function __construct(
         public PartnerIdentity $partner,
         public PartnerReferralLink $referralLink,
         public ?PartnerProgram $program,
         public PartnerBalance $balance,
-        public stdClass $statistics,
+        public PartnerStatisticsSummary $statistics,
     ) {
     }
 
@@ -49,7 +48,7 @@ final readonly class PartnerProfile
             referralLink: PartnerReferralLink::fromPayload($payload->value('referral_link'), $metadata),
             program: $payload->value('program') === null ? null : PartnerProgram::fromPayload($payload->value('program'), $metadata),
             balance: PartnerBalance::fromPayload($payload->value('balance'), $metadata),
-            statistics: $payload->object('statistics'),
+            statistics: PartnerStatisticsSummary::fromPayload($payload->value('statistics'), $metadata),
         );
     }
 }

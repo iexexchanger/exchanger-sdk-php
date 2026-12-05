@@ -19,8 +19,8 @@ final readonly class PaymentStatus
      * @param bool $checking
      * @param bool $providerConfirmed
      * @param string|null $providerConfirmedAt
-     * @param stdClass|null $currentStatus
-     * @param list<stdClass> $timeline
+     * @param ProviderPaymentStatus|null $currentStatus
+     * @param list<PaymentTimelineItem> $timeline
      * @param bool $timelineTruncated
      * @param stdClass $wire The complete extensible JSON object returned by the API.
      */
@@ -29,7 +29,7 @@ final readonly class PaymentStatus
         public bool $checking,
         public bool $providerConfirmed,
         public ?string $providerConfirmedAt,
-        public ?stdClass $currentStatus,
+        public ?ProviderPaymentStatus $currentStatus,
         public array $timeline,
         public bool $timelineTruncated,
         public stdClass $wire,
@@ -55,8 +55,10 @@ final readonly class PaymentStatus
             checking: ExchangePayload::boolean($payment->checking ?? null, 'checking', $metadata),
             providerConfirmed: ExchangePayload::boolean($payment->provider_confirmed ?? null, 'provider_confirmed', $metadata),
             providerConfirmedAt: ExchangePayload::nullableString($payment->provider_confirmed_at ?? null, 'provider_confirmed_at', $metadata),
-            currentStatus: ExchangePayload::optionalObject($payment->current_status ?? null, $metadata),
-            timeline: ExchangePayload::mapList($payment->timeline ?? null, $metadata, ExchangePayload::object(...)),
+            currentStatus: ($payment->current_status ?? null) === null
+                ? null
+                : ProviderPaymentStatus::fromPayload($payment->current_status, $metadata),
+            timeline: ExchangePayload::mapList($payment->timeline ?? null, $metadata, PaymentTimelineItem::fromPayload(...)),
             timelineTruncated: ExchangePayload::boolean($payment->timeline_truncated ?? null, 'timeline_truncated', $metadata),
             wire: $payload,
         );

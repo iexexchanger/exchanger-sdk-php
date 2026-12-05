@@ -6,7 +6,6 @@ namespace IEXExchanger\Sdk\Api\Account;
 
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Internal\Http\Payload;
-use stdClass;
 
 /**
  * Represents a client review and the optional related order visible to its owner.
@@ -21,8 +20,8 @@ final readonly class Review
      * @param string|null $name
      * @param string|null $text
      * @param int $rating
-     * @param stdClass|null $order
-     * @param stdClass|null $timestamps
+     * @param ReviewOrder|null $order
+     * @param ReviewTimestamps $timestamps
      */
     public function __construct(
         public int $id,
@@ -30,8 +29,8 @@ final readonly class Review
         public ?string $name,
         public ?string $text,
         public int $rating,
-        public ?stdClass $order,
-        public ?stdClass $timestamps,
+        public ?ReviewOrder $order,
+        public ReviewTimestamps $timestamps,
     ) {
     }
 
@@ -54,8 +53,10 @@ final readonly class Review
             name: $payload->nullableString('name'),
             text: $payload->nullableString('text'),
             rating: $payload->integer('rating'),
-            order: $payload->nullableObject('order'),
-            timestamps: $payload->nullableObject('timestamps'),
+            order: $payload->value('order') === null
+                ? null
+                : ReviewOrder::fromPayload($payload->value('order'), $metadata),
+            timestamps: ReviewTimestamps::fromPayload($payload->value('timestamps'), $metadata),
         );
     }
 }

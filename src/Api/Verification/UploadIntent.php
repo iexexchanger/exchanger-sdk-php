@@ -6,7 +6,6 @@ namespace IEXExchanger\Sdk\Api\Verification;
 
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Internal\Http\Payload;
-use stdClass;
 
 /**
  * Reports the current lifecycle state and constraints for one document upload intent.
@@ -25,7 +24,7 @@ final readonly class UploadIntent
      * @param string $status
      * @param list<string> $allowedExtensions
      * @param int $maxBytes
-     * @param stdClass $file
+     * @param UploadedFile $file
      * @param string|null $expiresAt
      * @param string|null $committedAt
      * @param string|null $consumedAt
@@ -40,7 +39,7 @@ final readonly class UploadIntent
         public string $status,
         public array $allowedExtensions,
         public int $maxBytes,
-        public stdClass $file,
+        public UploadedFile $file,
         public ?string $expiresAt,
         public ?string $committedAt,
         public ?string $consumedAt,
@@ -70,7 +69,7 @@ final readonly class UploadIntent
             status: $payload->string('status'),
             allowedExtensions: $payload->strings('allowed_extensions'),
             maxBytes: $payload->integer('max_bytes'),
-            file: $payload->object('file'),
+            file: UploadedFile::fromPayload($payload->value('file'), $metadata),
             expiresAt: $payload->nullableString('expires_at'),
             committedAt: $payload->nullableString('committed_at'),
             consumedAt: $payload->nullableString('consumed_at'),

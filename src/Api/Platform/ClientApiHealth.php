@@ -20,7 +20,7 @@ final readonly class ClientApiHealth
      * @param string $status
      * @param stdClass $client
      * @param stdClass|null $token
-     * @param stdClass|null $quota
+     * @param UsageQuota|null $quota
      * @param stdClass|null $security
      * @param stdClass $webhooks
      * @param stdClass $contracts
@@ -31,7 +31,7 @@ final readonly class ClientApiHealth
         public string $status,
         public stdClass $client,
         public ?stdClass $token,
-        public ?stdClass $quota,
+        public ?UsageQuota $quota,
         public ?stdClass $security,
         public stdClass $webhooks,
         public stdClass $contracts,
@@ -57,7 +57,7 @@ final readonly class ClientApiHealth
             status: $payload->string('status'),
             client: $payload->object('client'),
             token: $payload->nullableObject('token'),
-            quota: $payload->nullableObject('quota'),
+            quota: $payload->value('quota') === null ? null : UsageQuota::fromPayload($payload->value('quota'), $metadata),
             security: $payload->nullableObject('security'),
             webhooks: $payload->object('webhooks'),
             contracts: $payload->object('contracts'),

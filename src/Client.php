@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk;
 
+use GuzzleHttp\Psr7\HttpFactory;
 use IEXExchanger\Sdk\Api\Account\AccountClient;
 use IEXExchanger\Sdk\Api\Exchange\ExchangeClient;
 use IEXExchanger\Sdk\Api\Exchange\OrdersClient;
@@ -12,6 +13,7 @@ use IEXExchanger\Sdk\Api\Platform\PlatformClient;
 use IEXExchanger\Sdk\Api\Verification\VerificationClient;
 use IEXExchanger\Sdk\Api\Webhooks\WebhooksClient;
 use IEXExchanger\Sdk\Internal\Http\Executor;
+use IEXExchanger\Sdk\Internal\Http\BoundedGuzzleTransport;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
@@ -38,23 +40,26 @@ final readonly class Client
     private WebhooksClient $webhooks;
 
     /**
-     * Wires the API services to a caller-provided HTTP transport.
+     * Wires API services to a bounded Guzzle transport by default.
      *
-     * The transport must send the request as supplied and return redirects as responses.
+     * An injected transport must send the request as supplied and return redirects as responses.
      * Configure timeouts and disable request retries, debug logging, and body transformations
      * on the transport. These settings preserve the signed bytes and keep credentials private.
      *
      * @param Config $config
-     * @param ClientInterface $transport
-     * @param RequestFactoryInterface $requestFactory
+     * @param ClientInterface|null $transport
+     * @param RequestFactoryInterface|null $requestFactory
      * @param StreamFactoryInterface|null $streamFactory Optional factory for JSON and upload bodies.
      */
     public function __construct(
         #[SensitiveParameter] Config $config,
-        ClientInterface $transport,
-        RequestFactoryInterface $requestFactory,
+        ?ClientInterface $transport = null,
+        ?RequestFactoryInterface $requestFactory = null,
         ?StreamFactoryInterface $streamFactory = null,
     ) {
+        $transport ??= new BoundedGuzzleTransport($config);
+        $requestFactory ??= new HttpFactory();
+
         $executor = new Executor($config, $transport, $requestFactory, $streamFactory);
         $this->platform = new PlatformClient($executor);
         $this->exchange = new ExchangeClient($executor);

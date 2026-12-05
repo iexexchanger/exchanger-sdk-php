@@ -51,7 +51,9 @@ final readonly class WebhooksClient
 
     /**
      * Registers a subscription and returns its one-time signing secret.
-     * Supply a caller-owned idempotency key to recover the same receipt after a timeout.
+     * Supply a caller-owned idempotency key to recover the same receipt after a timeout
+     * while the installation retains its idempotency record. Save the secret securely:
+     * a retry after that retention period can create a second subscription.
      *
      * @param CreateRequest $input
      * @param RequestOptions|null $options
@@ -103,7 +105,8 @@ final readonly class WebhooksClient
 
     /**
      * Replaces the subscription secret. Supply a caller-owned idempotency key
-     * to recover the same secret after an ambiguous transport failure.
+     * to recover the same secret after an ambiguous transport failure while the
+     * installation retains its idempotency record. A late retry can rotate again.
      *
      * @param string $endpointId
      * @param RequestOptions|null $options

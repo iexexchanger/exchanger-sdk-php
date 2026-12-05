@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Api\Webhooks;
 
 use IEXExchanger\Sdk\Api\ResponseMetadata;
+use IEXExchanger\Sdk\Internal\SensitiveString;
 use SensitiveParameter;
 
 /**
@@ -12,6 +13,8 @@ use SensitiveParameter;
  */
 final readonly class Endpoint
 {
+    private ?SensitiveString $secret;
+
     /**
      * Stores the values of this webhook result.
      *
@@ -40,7 +43,7 @@ final readonly class Endpoint
         public string $signingAlgorithm,
         public string $payloadVersion,
         public ?string $secretFingerprint,
-        #[SensitiveParameter] private ?string $secret,
+        #[SensitiveParameter] ?string $secret,
         public ?int $failureCount,
         public ?string $lastDeliveryAt,
         public ?string $lastSuccessAt,
@@ -48,6 +51,7 @@ final readonly class Endpoint
         public ?string $createdAt,
         public ?string $updatedAt,
     ) {
+        $this->secret = $secret === null ? null : new SensitiveString($secret);
     }
 
     /**
@@ -89,7 +93,7 @@ final readonly class Endpoint
      */
     public function secret(): ?string
     {
-        return $this->secret;
+        return $this->secret?->reveal();
     }
 
     /**

@@ -64,7 +64,42 @@ final readonly class CreateOrderRequest
     /**
      * Produces exchange input with the complete signed snapshot and faithful field maps.
      *
-     * @return array<string, mixed>
+     * @return array{
+     *     amount: string,
+     *     route_id?: int,
+     *     direction_id?: int,
+     *     from_currency_id?: int,
+     *     to_currency_id?: int,
+     *     income_payment_system?: int,
+     *     outcome_payment_system?: int,
+     *     from?: string,
+     *     to?: string,
+     *     from_code?: string,
+     *     to_code?: string,
+     *     city_id?: int,
+     *     type_rate?: int|string,
+     *     selected_fees?: list<array{id: int, scope?: 'common'|'individual'}>|stdClass,
+     *     checkbox_agreements?: stdClass,
+     *     card_verification_required?: bool,
+     *     promo_code?: string,
+     *     selected_fee_type?: string,
+     *     selector_fees?: list<mixed>|stdClass,
+     *     from_requisite?: string,
+     *     to_requisite?: string,
+     *     snapshot?: stdClass,
+     *     fields_in?: stdClass,
+     *     fields_out?: stdClass,
+     *     direction_fields?: stdClass,
+     *     user_fields?: stdClass,
+     *     extra_out?: stdClass,
+     *     outcome_amount?: string,
+     *     receive_amount?: string,
+     *     income_account?: string,
+     *     outcome_account?: string,
+     *     country?: string,
+     *     handover?: array{method: 'office', office_id: int}|array{method: 'courier', address: string}|array{method: 'agreement'},
+     *     device_type?: string
+     * }
      */
     public function toPayload(): array
     {
@@ -103,9 +138,9 @@ final readonly class CreateOrderRequest
      * Preserves the JSON object representation, including for an empty PHP array.
      *
      * @param array<string, mixed>|stdClass|null $map
-     * @return object|null
+     * @return stdClass|null
      */
-    private static function map(array|stdClass|null $map): ?object
+    private static function map(array|stdClass|null $map): ?stdClass
     {
         return is_array($map) ? (object) $map : $map;
     }

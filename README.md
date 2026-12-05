@@ -1,37 +1,35 @@
 # iEXExchanger PHP SDK
 
-A PHP 8.5 client for all 79 iEXExchanger Public API v3 operations and incoming v2 webhooks. [Operations by public method](tests/Fixtures/Contract/coverage.json) · [Russian quickstart](docs/quickstart.ru.md)
+A PHP 8.5 client for all 79 iEXExchanger Public API v3 operations and incoming v2 webhooks. [Operations by public method](tests/Fixtures/Contract/coverage.json) · [Executable examples](examples/README.md) · [Russian quickstart](docs/quickstart.ru.md)
 
 ## Install from GitHub
 
-Run these commands in your consuming project. The example uses Guzzle as
-the PSR-18 transport and PSR-17 request factory.
+Run these commands in the consuming project after the `v0.1.0` release is
+available. The SDK installs Guzzle as its default transport and PSR-17 factory.
 
 ```sh
-composer config repositories.iexexchanger-sdk vcs https://github.com/iexexchanger/exchanger-sdk-php
-composer require 'iexexchanger/exchanger-sdk-php:dev-main' 'guzzlehttp/guzzle:^7.10'
+composer config repositories.exchanger vcs https://github.com/iexexchanger/exchanger-sdk-php
+composer require 'iexexchanger/exchanger-sdk-php:^0.1'
 ```
+
+For a local checkout during development, use a Composer `path` repository and
+require `iexexchanger/exchanger-sdk-php:@dev` instead.
 
 ## Call the public and private endpoints
 
 ```php
-use GuzzleHttp\Client as HttpClient;
-use GuzzleHttp\Psr7\HttpFactory;
 use IEXExchanger\Sdk\Api\RequestOptions;
 use IEXExchanger\Sdk\Client;
 use IEXExchanger\Sdk\Config;
 use IEXExchanger\Sdk\Credentials;
 
-$client = new Client(
-    new Config(
-        origin: 'https://exchange.example',
-        credentials: new Credentials(bearerToken: $token, hmacSecret: $secret),
-        locale: 'en',
-    ),
-    new HttpClient(['connect_timeout' => 5, 'timeout' => 10]),
-    new HttpFactory(),
-);
-
+$client = new Client(new Config(
+    origin: 'https://exchange.example',
+    credentials: new Credentials(bearerToken: $token, hmacSecret: $secret),
+    locale: 'en',
+    timeoutSeconds: 30,
+    connectTimeoutSeconds: 5,
+));
 $public = $client->platform()->ping();
 $signed = $client->platform()->privatePing(new RequestOptions(locale: 'ru'));
 
@@ -40,7 +38,9 @@ printf("%s %s\n", $signed->result->siteName, $signed->metadata->requestId);
 
 Load `$token` and `$secret` from your application's secret store. The SDK sends credentials and HMAC v2 headers only for private operations. A fresh timestamp and nonce are generated for each private call. Public ping also works with a configuration that omits credentials.
 
-Supply the installation origin, such as `https://exchange.example`, to `Config`. Each API method supplies its own path. For a loopback sandbox, enable `allowInsecureLoopback` in the configuration. The example uses Guzzle's PSR-18 `sendRequest()`, which returns redirects as HTTP responses. An injected transport must also return redirects, preserve the request as prepared, and run without automatic retries or debug logging.
+Supply the installation origin, such as `https://exchange.example`, to `Config`. Each API method supplies its own path. For a loopback sandbox, enable `allowInsecureLoopback` in the configuration. The built-in Guzzle transport has bounded connection and total timeouts, follows no redirects, sends no cookies, and does not retry or debug-log requests. You can inject your own PSR-18 client and PSR-17 factories through the other `Client` constructor parameters; the injected transport must return redirects, preserve signed request bytes, and disable automatic retries and debug logging.
+
+The maximum API response body is 128 MiB by default so a complete payment-system catalog page can be decoded. The built-in Guzzle transport applies this bound while downloading each response, including chunked responses, and stops before writing excess bytes to its temporary stream. The decoder also enforces the bound for injected PSR-18 transports, whose own network buffering remains the application's responsibility. Set `Config(maxResponseBytes: ...)` to the smallest bound your deployment needs and provision sufficient PHP memory for decoding that body. Responses above the configured bound raise `ProtocolException` with available HTTP metadata.
 
 Responses expose the typed result, localized message, and metadata. The metadata includes the HTTP status, request and correlation IDs, and the server timestamp when available. API rejections throw `ApiException` with the server's machine-readable `errorCode`. An unexpected HTTP response throws `ProtocolException`, and a failed HTTP exchange throws `TransportException`.
 
@@ -81,6 +81,10 @@ List methods accept documented filters and pagination. With cursor pagination, k
 - `account()` exposes the integration's customer profile and reviews.
 - `webhooks()` manages subscriptions and delivery history. For incoming events, construct `IEXExchanger\Sdk\Api\Webhooks\Verifier` with the subscription secret. Pass the original headers and raw body to `verify()` and store the authenticated event ID for deduplication.
 - `platform()` exposes scopes, usage, health and the published contracts and schemas.
+
+The webhook verifier rejects bodies above 1 MiB by default; set its `maxBodyBytes` constructor argument if your installation requires a different bound. Apply the same bound when reading the incoming HTTP request body, before buffering it in application memory, then pass its unchanged bytes to `verify()`. A valid signature does not replace event-ID deduplication.
+
+For subscription creation and secret rotation, save the returned secret and the operation's idempotency key. Replay recovery lasts only while the server retains its idempotency record. The current JPcoin default is 24 hours and installations can configure 1–720 hours. After that window, inspect the subscription state before retrying: a late create can add another endpoint, and a late rotation can replace the secret again.
 
 ## Development checks
 

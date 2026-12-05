@@ -1,0 +1,277 @@
+<?php
+
+declare(strict_types=1);
+
+namespace IEXExchanger\Sdk\Tests\Contract;
+
+use IEXExchanger\Sdk\Api\Exception\ProtocolException;
+use IEXExchanger\Sdk\Api\Exchange\CreateOrderRequest;
+use IEXExchanger\Sdk\Api\Exchange\PaymentStatus;
+use IEXExchanger\Sdk\Api\Exchange\Preflight;
+use IEXExchanger\Sdk\Api\Exchange\QuoteRequest;
+use IEXExchanger\Sdk\Api\Exchange\RouteCapabilities;
+use IEXExchanger\Sdk\Api\Platform\ClientApiHealth;
+use IEXExchanger\Sdk\Api\ResponseMetadata;
+use JsonException;
+use PHPUnit\Framework\TestCase;
+use stdClass;
+
+/**
+ * Protects typed nested response contracts while retaining the complete server wire object.
+ */
+final class TypedExchangePlatformDtosTest extends TestCase
+{
+    /**
+     * Verifies payment status and timeline members have stable native types.
+     *
+     * @return void
+     */
+    public function testPaymentStatusDecodesProviderEvents(): void
+    {
+        $wire = self::object([
+            'order' => ['public_id' => 'EX-42', 'tracking_id' => null],
+            'payment' => [
+                'checking' => false,
+                'provider_confirmed' => true,
+                'provider_confirmed_at' => '2026-12-05T12:00:00Z',
+                'current_status' => ['key' => 'settled', 'value' => 4, 'updated_at' => null],
+                'timeline' => [
+                    ['key' => 'received', 'status_value' => null, 'state' => 'done', 'occurred_at' => null],
+                ],
+                'timeline_truncated' => false,
+                'new_provider_field' => 'retained',
+            ],
+        ]);
+
+        $status = PaymentStatus::fromPayload($wire, self::metadata());
+
+        self::assertNotNull($status->currentStatus);
+        self::assertSame('settled', $status->currentStatus->key);
+        self::assertSame(4, $status->currentStatus->value);
+        self::assertSame('received', $status->timeline[0]->key);
+        self::assertNull($status->timeline[0]->statusValue);
+        self::assertSame($wire, $status->wire);
+    }
+
+    /**
+     * Ensures malformed nested provider values fail at the response boundary.
+     *
+     * @return void
+     */
+    public function testPaymentStatusRejectsNumericStringsInProviderEvents(): void
+    {
+        $wire = self::object([
+            'order' => ['public_id' => 'EX-42', 'tracking_id' => null],
+            'payment' => [
+                'checking' => false,
+                'provider_confirmed' => false,
+                'provider_confirmed_at' => null,
+                'current_status' => null,
+                'timeline' => [['key' => 'received', 'status_value' => '4', 'state' => 'active', 'occurred_at' => null]],
+                'timeline_truncated' => false,
+            ],
+        ]);
+
+        $this->expectException(ProtocolException::class);
+
+        PaymentStatus::fromPayload($wire, self::metadata());
+    }
+
+    /**
+     * Checks localized validation messages and open issue metadata in preflight.
+     *
+     * @return void
+     */
+    public function testPreflightDecodesNestedChecksAndErrors(): void
+    {
+        $wire = self::object([
+            'allowed' => false,
+            'can_create_order' => false,
+            'checks' => ['local' => 'failed', 'external' => 'deferred'],
+            'missing_fields' => [['field' => 'to_requisite', 'type' => 'string', 'message' => 'Required']],
+            'validation_errors' => ['to_requisite' => ['Required', 'Check format']],
+            'validation_issues' => [[
+                'field' => 'to_requisite',
+                'code' => 'invalid_requisite',
+                'message' => 'Check format',
+                'severity' => 'error',
+                'meta' => ['hint' => 'server-specific'],
+            ]],
+            'quote' => self::quote(),
+            'snapshot' => self::snapshot(),
+        ]);
+
+        $preflight = Preflight::fromPayload($wire, self::metadata());
+
+        self::assertSame('failed', $preflight->checks->local);
+        self::assertSame('to_requisite', $preflight->missingFields[0]->field);
+        self::assertSame(['Required', 'Check format'], $preflight->validationErrors['to_requisite']);
+        self::assertSame('invalid_requisite', $preflight->validationIssues[0]->code);
+        self::assertInstanceOf(stdClass::class, $preflight->validationIssues[0]->meta);
+        self::assertSame('server-specific', $preflight->validationIssues[0]->meta->hint);
+        self::assertSame('100.000000000000000001', $preflight->quote->give);
+        self::assertSame($wire, $preflight->wire);
+    }
+
+    /**
+     * Keeps the API's historical empty-list representation of validation errors usable.
+     *
+     * @return void
+     */
+    public function testPreflightAcceptsAnEmptyLegacyErrorList(): void
+    {
+        $wire = self::object([
+            'allowed' => true,
+            'can_create_order' => true,
+            'checks' => ['local' => 'passed', 'external' => 'deferred'],
+            'missing_fields' => [],
+            'validation_errors' => [],
+            'validation_issues' => [],
+            'quote' => self::quote(),
+            'snapshot' => self::snapshot(),
+        ]);
+
+        self::assertSame([], Preflight::fromPayload($wire, self::metadata())->validationErrors);
+    }
+
+    /**
+     * Confirms action maps remain extensible while every action is typed.
+     *
+     * @return void
+     */
+    public function testRouteCapabilitiesDecodesNamedActionsAndEndpoints(): void
+    {
+        $wire = self::object([
+            'version' => 'route-capabilities-v1',
+            'route_id' => 15,
+            'actions' => [
+                'future_action' => [
+                    'available' => true,
+                    'authorized' => null,
+                    'method' => 'POST',
+                    'endpoint' => '/future',
+                    'scope' => 'future:write',
+                    'required_scopes_any' => ['future:write', 'future:admin'],
+                ],
+            ],
+            'endpoints' => ['future_endpoint' => '/future/{id}'],
+            'snapshot' => self::snapshot(),
+            'future_contract_data' => ['version' => 2],
+        ]);
+
+        $capabilities = RouteCapabilities::fromPayload($wire, self::metadata());
+
+        self::assertTrue($capabilities->actions['future_action']->available);
+        self::assertNull($capabilities->actions['future_action']->authorized);
+        self::assertSame(['future:write', 'future:admin'], $capabilities->actions['future_action']->requiredScopesAny);
+        self::assertSame('/future/{id}', $capabilities->endpoints['future_endpoint']);
+        self::assertSame($wire, $capabilities->wire);
+    }
+
+    /**
+     * Types the stable quota but preserves evolving client-health diagnostics.
+     *
+     * @return void
+     */
+    public function testClientHealthUsesQuotaTypesAndOpenDiagnostics(): void
+    {
+        $wire = self::object([
+            'version' => 'client-health-v1',
+            'status' => 'ok',
+            'client' => ['id' => 7, 'future_flag' => true],
+            'token' => null,
+            'quota' => [
+                'day' => ['limit' => 100, 'used' => 2, 'remaining' => 98, 'resets_at' => '2026-12-06T00:00:00Z'],
+                'month' => ['limit' => null, 'used' => 2, 'remaining' => null, 'resets_at' => '2027-01-01T00:00:00Z'],
+                'billable' => true,
+            ],
+            'security' => null,
+            'webhooks' => (object) [],
+            'contracts' => (object) [],
+            'time' => '2026-12-05T12:00:00Z',
+        ]);
+
+        $health = ClientApiHealth::fromPayload($wire, self::metadata());
+
+        self::assertNotNull($health->quota);
+        self::assertSame(98, $health->quota->day->remaining);
+        self::assertNull($health->quota->month->limit);
+        self::assertTrue($health->client->future_flag);
+    }
+
+    /**
+     * Confirms request payloads keep false and zero while object maps stay objects.
+     *
+     * @return void
+     */
+    public function testQuoteAndOrderPayloadsPreserveTypedValues(): void
+    {
+        $quote = new QuoteRequest('100.50', routeId: 15, typeRate: 0, checkboxAgreements: [], cardVerificationRequired: false);
+        $order = new CreateOrderRequest($quote, fieldsIn: [], outcomeAmount: '99.75');
+
+        $payload = $order->toPayload();
+
+        self::assertSame(0, $payload['type_rate'] ?? null);
+        self::assertFalse($payload['card_verification_required'] ?? null);
+        self::assertInstanceOf(stdClass::class, $payload['checkbox_agreements'] ?? null);
+        self::assertInstanceOf(stdClass::class, $payload['fields_in'] ?? null);
+        self::assertSame('99.75', $payload['outcome_amount'] ?? null);
+    }
+
+    /**
+     * Encodes a synthetic array through JSON to reproduce the transport's object/list decoding.
+     *
+     * @param array<string, mixed> $fields
+     * @return stdClass
+     *
+     * @throws JsonException If a test vector contains a value that cannot be encoded.
+     */
+    private static function object(array $fields): stdClass
+    {
+        $value = json_decode(json_encode($fields, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
+        self::assertInstanceOf(stdClass::class, $value);
+
+        return $value;
+    }
+
+    /**
+     * Supplies the stable fields needed by the quote decoder.
+     *
+     * @return array<string, mixed>
+     */
+    private static function quote(): array
+    {
+        return [
+            'route' => ['id' => 15, 'status' => 1, 'is_enabled' => true, 'name' => 'Example', 'from' => null, 'to' => null],
+            'amounts' => ['give' => '100.000000000000000001', 'receive' => '99.95'],
+            'rate' => ['value' => '0.9995'],
+        ];
+    }
+
+    /**
+     * Supplies a signed route snapshot with its dates unchanged.
+     *
+     * @return array<string, int|string>
+     */
+    private static function snapshot(): array
+    {
+        return [
+            'version' => 'route-snapshot-v1',
+            'route_id' => 15,
+            'hash' => 'synthetic-hash',
+            'expiry_signature' => 'synthetic-signature',
+            'generated_at' => '2026-12-05T12:00:00Z',
+            'expires_at' => '2026-12-05T12:05:00Z',
+        ];
+    }
+
+    /**
+     * Supplies neutral HTTP metadata for decoding synthetic results.
+     *
+     * @return ResponseMetadata
+     */
+    private static function metadata(): ResponseMetadata
+    {
+        return new ResponseMetadata(200, []);
+    }
+}

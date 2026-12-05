@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+namespace IEXExchanger\Sdk\Internal\Http;
+
+use GuzzleHttp\Client as GuzzleClient;
+use IEXExchanger\Sdk\Api\Exception\ProtocolException;
+use IEXExchanger\Sdk\Api\Exception\TransportException;
+use IEXExchanger\Sdk\Api\ResponseMetadata;
+use IEXExchanger\Sdk\Config;
+use Psr\Http\Client\ClientExceptionInterface;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
+use SensitiveParameter;
+use Throwable;
+
+/**
+ * Gives each default Guzzle request a separate bounded response sink.
+ *
+ * The underlying client keeps its connection and total timeouts. Calling
+ * send() with explicit no-redirect and no-HTTP-error options matches the
+ * PSR-18 response behavior while allowing a per-request sink and header hook.
+ *
+ * @internal
+ */
+final readonly class BoundedGuzzleTransport implements ClientInterface
+{
+    private GuzzleClient $client;
+
+    /**
+     * Configures the default transport without changing signed request bytes.
+     *
+     * @param Config $config
+     */
+    public function __construct(#[SensitiveParameter] private Config $config)
+    {
+        $this->client = new GuzzleClient([
+            'connect_timeout' => $config->connectTimeoutSeconds,
+            'timeout' => $config->timeoutSeconds,
+            'allow_redirects' => false,
+            'http_errors' => false,
+            'debug' => false,
+            'cookies' => false,
+            'verify' => true,
+        ]);
+    }
+
+    /**
+     * Sends the prepared request and bounds the decoded response body while
+     * Guzzle downloads it. A size rejection includes available HTTP headers.
+     *
+     * @param RequestInterface $request
+     * @return ResponseInterface
+     *
+     * @throws ProtocolException If the response exceeds the configured limit.
+     * @throws ClientExceptionInterface If the HTTP exchange fails.
+     */
+    public function sendRequest(#[SensitiveParameter] RequestInterface $request): ResponseInterface
+    {
+        $sink = new BoundedResponseSink($this->config->maxResponseBytes);
+        $responseHead = null;
+        $headerLimitExceeded = false;
+
+        try {
+            return $this->client->send($request, [
+                'allow_redirects' => false,
+                'http_errors' => false,
+                'sink' => $sink,
+                'on_headers' => function (ResponseInterface $response) use (&$responseHead, &$headerLimitExceeded): void {
+                    $responseHead = $response;
+                    if (self::contentLengthExceeds($response, $this->config->maxResponseBytes)) {
+                        $headerLimitExceeded = true;
+
+                        throw new RuntimeException('The API response body exceeds the client size limit.');
+                    }
+                },
+            ]);
+        } catch (Throwable $exception) {
+            $sink->close();
+            if ($headerLimitExceeded || $sink->exceeded()) {
+                $metadata = self::metadataFromHeaders($responseHead);
+                if ($metadata->httpStatus >= 300 && $metadata->httpStatus < 400) {
+                    throw new ProtocolException('The API origin returned a redirect.', $metadata);
+                }
+
+                throw new ProtocolException('The API response body exceeds the client size limit.', $metadata);
+            }
+
+            if ($exception instanceof ClientExceptionInterface) {
+                throw $exception;
+            }
+
+            // A transport-level callback may throw a non-PSR exception. Keep the
+            // signed request and any implementation details out of its message.
+            throw new TransportException('The API request could not be sent or its HTTP response could not be received.');
+        }
+    }
+
+    /**
+     * Compares a trustworthy decimal Content-Length without integer overflow.
+     * Compressed responses are checked by the sink after decompression.
+     *
+     * @param ResponseInterface $response
+     * @param int $limit
+     * @return bool
+     */
+    private static function contentLengthExceeds(ResponseInterface $response, int $limit): bool
+    {
+        if (!in_array(strtolower($response->getHeaderLine('Content-Encoding')), ['', 'identity'], true)) {
+            return false;
+        }
+
+        $lengths = $response->getHeader('Content-Length');
+        if (count($lengths) !== 1 || preg_match('/\A[0-9]+\z/', $lengths[0]) !== 1) {
+            return false;
+        }
+
+        $length = ltrim($lengths[0], '0');
+        $limitText = (string) $limit;
+
+        return strlen($length) > strlen($limitText)
+            || (strlen($length) === strlen($limitText) && strcmp($length, $limitText) > 0);
+    }
+
+    /**
+     * Retains only HTTP diagnostics available before an oversized body aborts.
+     *
+     * @param ResponseInterface|null $response
+     * @return ResponseMetadata
+     */
+    private static function metadataFromHeaders(?ResponseInterface $response): ResponseMetadata
+    {
+        if ($response === null) {
+            return new ResponseMetadata(httpStatus: 0, headers: []);
+        }
+
+        return new ResponseMetadata(
+            httpStatus: $response->getStatusCode(),
+            headers: $response->getHeaders(),
+            requestId: $response->getHeader('X-Request-Id')[0] ?? null,
+            correlationId: $response->getHeader('X-Correlation-Id')[0] ?? null,
+            retryAfter: $response->getHeader('Retry-After')[0] ?? null,
+        );
+    }
+}

@@ -152,7 +152,7 @@ final readonly class Executor
             throw new TransportException('The API request could not be sent or its HTTP response could not be received.');
         }
 
-        return (new ResponseDecoder())->decode($response, $decodeResult);
+        return (new ResponseDecoder($this->config->maxResponseBytes))->decode($response, $decodeResult);
     }
 
     /**
@@ -244,8 +244,14 @@ final readonly class Executor
                 if ($stream->write($bytes) !== strlen($bytes)) {
                     throw new LogicException('The API request body could not be written in full.');
                 }
+            }
 
+            // PSR-17 does not prescribe the initial cursor of a populated stream.
+            // A signed body must be sent from byte zero by every compliant transport.
+            if ($stream->isSeekable()) {
                 $stream->rewind();
+            } elseif ($stream->tell() !== 0) {
+                throw new LogicException('The API request body stream cannot be read from its beginning.');
             }
         } catch (RuntimeException) {
             throw new LogicException('The API request body stream could not be initialized.');

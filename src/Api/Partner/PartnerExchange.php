@@ -6,7 +6,6 @@ namespace IEXExchanger\Sdk\Api\Partner;
 
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Internal\Http\Payload;
-use stdClass;
 
 /**
  * Represents a referral accrual or reversal, with its own lifecycle dates and optional historical order and client.
@@ -21,8 +20,8 @@ final readonly class PartnerExchange
      * @param bool $reversal
      * @param int|null $reversalOfId
      * @param PartnerBonus $bonus
-     * @param stdClass|null $order
-     * @param stdClass|null $client
+     * @param PartnerExchangeOrder|null $order
+     * @param PartnerExchangeClient|null $client
      * @param string|null $availableAt
      * @param string|null $confirmedAt
      * @param string|null $reversedAt
@@ -34,8 +33,8 @@ final readonly class PartnerExchange
         public bool $reversal,
         public ?int $reversalOfId,
         public PartnerBonus $bonus,
-        public ?stdClass $order,
-        public ?stdClass $client,
+        public ?PartnerExchangeOrder $order,
+        public ?PartnerExchangeClient $client,
         public ?string $availableAt,
         public ?string $confirmedAt,
         public ?string $reversedAt,
@@ -62,8 +61,12 @@ final readonly class PartnerExchange
             reversal: $payload->boolean('is_reversal'),
             reversalOfId: $payload->nullableInteger('reversal_of_id'),
             bonus: PartnerBonus::fromPayload($payload->value('bonus'), $metadata),
-            order: $payload->nullableObject('order'),
-            client: $payload->nullableObject('client'),
+            order: $payload->value('order') === null
+                ? null
+                : PartnerExchangeOrder::fromPayload($payload->value('order'), $metadata),
+            client: $payload->value('client') === null
+                ? null
+                : PartnerExchangeClient::fromPayload($payload->value('client'), $metadata),
             availableAt: $payload->nullableString('available_at'),
             confirmedAt: $payload->nullableString('confirmed_at'),
             reversedAt: $payload->nullableString('reversed_at'),

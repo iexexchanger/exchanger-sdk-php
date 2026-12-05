@@ -8,6 +8,8 @@ use IEXExchanger\Sdk\Api\Exception\ApiException;
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\Response;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
+use IEXExchanger\Sdk\Config;
+use InvalidArgumentException;
 use JsonException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
@@ -19,9 +21,19 @@ use stdClass;
  *
  * @internal
  */
-final class ResponseDecoder
+final readonly class ResponseDecoder
 {
-    private const int MAX_RESPONSE_BYTES = 1_048_576;
+    /**
+     * Binds the response parser to the caller's explicit memory bound.
+     *
+     * @param int $maxResponseBytes
+     */
+    public function __construct(private int $maxResponseBytes = Config::DEFAULT_MAX_RESPONSE_BYTES)
+    {
+        if ($maxResponseBytes < 1) {
+            throw new InvalidArgumentException('The response size limit must be positive.');
+        }
+    }
 
     /**
      * Preserves HTTP diagnostics and maps a successful result to the endpoint's public type.
@@ -151,6 +163,21 @@ final class ResponseDecoder
      */
     private function decodeJson(StreamInterface $stream, ResponseMetadata $metadata): stdClass
     {
+        try {
+            if ($stream->isSeekable()) {
+                $stream->rewind();
+            } elseif ($stream->tell() !== 0) {
+                throw new ProtocolException('The API response stream cannot be read from its beginning.', $metadata);
+            }
+        } catch (RuntimeException) {
+            throw new ProtocolException('The API response stream position could not be established.', $metadata);
+        }
+
+        $knownSize = $stream->getSize();
+        if ($knownSize !== null && $knownSize > $this->maxResponseBytes) {
+            throw new ProtocolException('The API response body exceeds the client size limit.', $metadata);
+        }
+
         $content = '';
         do {
             try {
@@ -164,7 +191,7 @@ final class ResponseDecoder
             }
 
             $content .= $chunk;
-            if (strlen($content) > self::MAX_RESPONSE_BYTES) {
+            if (strlen($content) > $this->maxResponseBytes) {
                 throw new ProtocolException('The API response body exceeds the client size limit.', $metadata);
             }
         } while (!$stream->eof());
