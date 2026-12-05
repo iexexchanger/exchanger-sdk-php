@@ -12,6 +12,7 @@ use IEXExchanger\Sdk\Api\Response;
 use SensitiveParameter;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Internal\Http\Executor;
+use IEXExchanger\Sdk\Internal\Http\PathSegment;
 use IEXExchanger\Sdk\Internal\Http\Payload;
 use LogicException;
 use stdClass;
@@ -86,10 +87,10 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<ContractVersion>
      */
-    public function publicContract(string $contract, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function publicContract(#[SensitiveParameter] string $contract, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
-            '/public/contracts/'.rawurlencode((string) $contract),
+            '/public/contracts/'.PathSegment::encode($contract),
             false,
             $options,
             Payload::fieldDecoder('contract', ContractVersion::fromPayload(...)),
@@ -119,10 +120,10 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<stdClass>
      */
-    public function publicSchema(string $schema, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function publicSchema(#[SensitiveParameter] string $schema, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
-            '/public/schemas/'.rawurlencode((string) $schema),
+            '/public/schemas/'.PathSegment::encode($schema),
             false,
             $options,
             static fn (mixed $value, ResponseMetadata $metadata): stdClass =>
@@ -153,10 +154,10 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<ContractVersion>
      */
-    public function contract(string $contract, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function contract(#[SensitiveParameter] string $contract, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
-            '/private/contracts/'.rawurlencode((string) $contract),
+            '/private/contracts/'.PathSegment::encode($contract),
             true,
             $options,
             Payload::fieldDecoder('contract', ContractVersion::fromPayload(...)),
@@ -186,10 +187,10 @@ final readonly class PlatformClient
      * @param RequestOptions|null $options
      * @return Response<stdClass>
      */
-    public function schema(string $schema, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function schema(#[SensitiveParameter] string $schema, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
-            '/private/schemas/'.rawurlencode((string) $schema),
+            '/private/schemas/'.PathSegment::encode($schema),
             true,
             $options,
             static fn (mixed $value, ResponseMetadata $metadata): stdClass =>

@@ -7,6 +7,7 @@ namespace IEXExchanger\Sdk\Api\Verification;
 use IEXExchanger\Sdk\Api\RequestOptions;
 use IEXExchanger\Sdk\Api\Response;
 use IEXExchanger\Sdk\Internal\Http\Executor;
+use IEXExchanger\Sdk\Internal\Http\PathSegment;
 use IEXExchanger\Sdk\Internal\Http\Payload;
 use IEXExchanger\Sdk\Api\Upload;
 use SensitiveParameter;
@@ -79,7 +80,7 @@ final readonly class VerificationClient
             true,
             $options,
             Payload::fieldDecoder('verification', IdentityVerification::fromPayload(...)),
-            body: $input->toPayload(),
+            body: $input->toPayload($this->executor->maxRequestBodyBytes()),
         );
     }
 
@@ -90,10 +91,10 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<IdentityVerification>
      */
-    public function identity(string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function identity(#[SensitiveParameter] string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
-            '/private/verifications/identity/'.rawurlencode((string) $verification),
+            '/private/verifications/identity/'.PathSegment::encode($verification),
             true,
             $options,
             Payload::fieldDecoder('verification', IdentityVerification::fromPayload(...)),
@@ -107,10 +108,10 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<VerificationActions>
      */
-    public function identityActions(string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function identityActions(#[SensitiveParameter] string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
-            '/private/verifications/identity/'.rawurlencode((string) $verification).'/actions',
+            '/private/verifications/identity/'.PathSegment::encode($verification).'/actions',
             true,
             $options,
             Payload::fieldDecoder('actions', VerificationActions::fromPayload(...)),
@@ -145,10 +146,10 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<CardVerification>
      */
-    public function card(string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function card(#[SensitiveParameter] string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
-            '/private/verifications/cards/'.rawurlencode((string) $verification),
+            '/private/verifications/cards/'.PathSegment::encode($verification),
             true,
             $options,
             Payload::fieldDecoder('verification', CardVerification::fromPayload(...)),
@@ -162,10 +163,10 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<VerificationActions>
      */
-    public function cardActions(string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function cardActions(#[SensitiveParameter] string|int $verification, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
-            '/private/verifications/cards/'.rawurlencode((string) $verification).'/actions',
+            '/private/verifications/cards/'.PathSegment::encode($verification).'/actions',
             true,
             $options,
             Payload::fieldDecoder('actions', VerificationActions::fromPayload(...)),
@@ -179,10 +180,10 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<VerificationRequirements>
      */
-    public function forOrder(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function forOrder(#[SensitiveParameter] string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
-            '/private/exchange/orders/'.rawurlencode((string) $order).'/verifications',
+            '/private/exchange/orders/'.PathSegment::encode($order).'/verifications',
             true,
             $options,
             Payload::fieldDecoder('requirements', VerificationRequirements::fromPayload(...)),
@@ -198,17 +199,17 @@ final readonly class VerificationClient
      * @return Response<OrderVerificationSubmission>
      */
     public function submitForOrder(
-        string|int $order,
+        #[SensitiveParameter] string|int $order,
         #[SensitiveParameter] OrderVerificationSubmitRequest $input,
         #[SensitiveParameter] ?RequestOptions $options = null,
     ): Response {
         return $this->executor->request(
             'POST',
-            '/private/exchange/orders/'.rawurlencode((string) $order).'/verifications/submit',
+            '/private/exchange/orders/'.PathSegment::encode($order).'/verifications/submit',
             true,
             $options,
             OrderVerificationSubmission::fromPayload(...),
-            body: $input->toPayload(),
+            body: $input->toPayload($this->executor->maxRequestBodyBytes()),
         );
     }
 
@@ -238,10 +239,10 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<UploadIntent>
      */
-    public function uploadIntent(string $intent, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function uploadIntent(#[SensitiveParameter] string $intent, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
-            '/private/files/upload-intents/'.rawurlencode((string) $intent),
+            '/private/files/upload-intents/'.PathSegment::encode($intent),
             true,
             $options,
             Payload::fieldDecoder('upload_intent', UploadIntent::fromPayload(...)),
@@ -257,13 +258,13 @@ final readonly class VerificationClient
      * @return Response<UploadIntent>
      */
     public function commitUploadIntent(
-        string $intent,
+        #[SensitiveParameter] string $intent,
         #[SensitiveParameter] Upload $file,
         #[SensitiveParameter] ?RequestOptions $options = null,
     ): Response {
         return $this->executor->request(
             'POST',
-            '/private/files/upload-intents/'.rawurlencode((string) $intent).'/commit',
+            '/private/files/upload-intents/'.PathSegment::encode($intent).'/commit',
             true,
             $options,
             Payload::fieldDecoder('upload_intent', UploadIntent::fromPayload(...)),

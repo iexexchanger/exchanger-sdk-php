@@ -9,6 +9,7 @@ use IEXExchanger\Sdk\Api\Response;
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Api\Upload;
 use IEXExchanger\Sdk\Internal\Http\Executor;
+use IEXExchanger\Sdk\Internal\Http\PathSegment;
 use InvalidArgumentException;
 use SensitiveParameter;
 
@@ -100,7 +101,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Order>
      */
-    public function getAccountOrder(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function getAccountOrder(#[SensitiveParameter] string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -131,7 +132,7 @@ final readonly class OrdersClient
                 ExchangePayload::object($payload, $metadata)->preflight ?? null,
                 $metadata,
             ),
-            body: $input->toPayload(),
+            body: $input->toPayload($this->executor->maxRequestBodyBytes()),
         );
     }
 
@@ -151,7 +152,7 @@ final readonly class OrdersClient
         #[SensitiveParameter] ?RequestOptions $options = null,
     ): Response {
         $options = ($options ?? new RequestOptions())->withIdempotencyKey($idempotencyKey);
-        $body = $input instanceof CreateOrderRequest ? $input->toPayload() : $input;
+        $body = $input instanceof CreateOrderRequest ? $input->toPayload($this->executor->maxRequestBodyBytes()) : $input;
 
         return $this->executor->request(
             'POST',
@@ -173,7 +174,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Order>
      */
-    public function get(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function get(#[SensitiveParameter] string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -191,7 +192,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Order>
      */
-    public function cancelByDelete(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function cancelByDelete(#[SensitiveParameter] string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'DELETE',
@@ -212,7 +213,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<OrderStatus>
      */
-    public function status(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function status(#[SensitiveParameter] string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -230,7 +231,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<OrderActions>
      */
-    public function actions(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function actions(#[SensitiveParameter] string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -255,7 +256,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Order>
      */
-    public function confirm(string|int $order, string $type, #[SensitiveParameter] ?string $incomeCode = null, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function confirm(#[SensitiveParameter] string|int $order, string $type, #[SensitiveParameter] ?string $incomeCode = null, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         if (!in_array($type, ['paid', 'unpaid'], true)) {
             throw new InvalidArgumentException('The payment confirmation must be paid or unpaid.');
@@ -286,7 +287,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Order>
      */
-    public function cancel(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function cancel(#[SensitiveParameter] string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -307,7 +308,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<PaymentInstructions>
      */
-    public function paymentInstructions(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function paymentInstructions(#[SensitiveParameter] string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -330,7 +331,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<PaymentInstructions>
      */
-    public function preparePaymentInstructions(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function preparePaymentInstructions(#[SensitiveParameter] string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -351,7 +352,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<OrderStatusSummary>
      */
-    public function statusSummary(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function statusSummary(#[SensitiveParameter] string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -369,7 +370,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<PaymentStatus>
      */
-    public function paymentStatus(string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function paymentStatus(#[SensitiveParameter] string|int $order, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -389,7 +390,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<ReceiptPage>
      */
-    public function receipts(string|int $order, ?int $afterId = null, ?int $limit = null, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function receipts(#[SensitiveParameter] string|int $order, ?int $afterId = null, ?int $limit = null, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -415,7 +416,7 @@ final readonly class OrdersClient
      * @param RequestOptions|null $options
      * @return Response<Receipt>
      */
-    public function attachReceipt(string|int $order, #[SensitiveParameter] Upload $file, #[SensitiveParameter] string $idempotencyKey, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function attachReceipt(#[SensitiveParameter] string|int $order, #[SensitiveParameter] Upload $file, #[SensitiveParameter] string $idempotencyKey, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         $options = ($options ?? new RequestOptions())->withIdempotencyKey($idempotencyKey);
 
@@ -438,14 +439,14 @@ final readonly class OrdersClient
      * @param string|int $order
      * @return string
      */
-    private static function orderSegment(string|int $order): string
+    private static function orderSegment(#[SensitiveParameter] string|int $order): string
     {
         $identifier = (string) $order;
         if ($identifier === '' || $identifier === '.' || $identifier === '..') {
             throw new InvalidArgumentException('The order identifier must be a non-empty path segment.');
         }
 
-        return rawurlencode($identifier);
+        return PathSegment::encode($identifier);
     }
 
     /**
@@ -454,7 +455,7 @@ final readonly class OrdersClient
      * @param string|int $order
      * @return string
      */
-    private static function orderPath(string|int $order): string
+    private static function orderPath(#[SensitiveParameter] string|int $order): string
     {
         return '/private/exchange/orders/'.self::orderSegment($order);
     }

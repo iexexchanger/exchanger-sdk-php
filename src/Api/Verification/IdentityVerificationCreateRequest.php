@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Api\Verification;
 
+use IEXExchanger\Sdk\Config;
+use IEXExchanger\Sdk\Internal\Http\JsonObjectMap;
 use stdClass;
 
 /**
@@ -32,13 +34,14 @@ final readonly class IdentityVerificationCreateRequest
      *
      * @internal
      *
+     * @param int $maxBytes Maximum encoded request bytes, used to bound field maps before conversion.
      * @return stdClass
      */
-    public function toPayload(): stdClass
+    public function toPayload(int $maxBytes = Config::DEFAULT_MAX_REQUEST_BODY_BYTES): stdClass
     {
         return (object) array_filter([
-            'fields' => $this->fields === null ? null : (object) $this->fields,
-            'file_intents_by_field' => $this->fileIntentsByField === null ? null : (object) $this->fileIntentsByField,
+            'fields' => JsonObjectMap::normalize($this->fields, $maxBytes),
+            'file_intents_by_field' => JsonObjectMap::normalize($this->fileIntentsByField, $maxBytes),
             'full_name' => $this->fullName,
             'file_intents' => $this->fileIntents,
         ], static fn (mixed $value): bool => $value !== null);

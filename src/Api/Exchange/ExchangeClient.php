@@ -206,7 +206,7 @@ final readonly class ExchangeClient
             true,
             $options,
             QuoteResult::fromPayload(...),
-            body: $input->toPayload(),
+            body: $input->toPayload($this->executor->maxRequestBodyBytes()),
         );
     }
 
@@ -228,7 +228,7 @@ final readonly class ExchangeClient
                 ExchangePayload::object($payload, $metadata)->simulation ?? null,
                 $metadata,
             ),
-            body: $input->toPayload(),
+            body: $input->toPayload($this->executor->maxRequestBodyBytes()),
         );
     }
 

@@ -6,12 +6,13 @@ namespace IEXExchanger\Sdk\Api\Webhooks;
 
 use IEXExchanger\Sdk\Api\ResponseMetadata;
 use IEXExchanger\Sdk\Internal\SensitiveString;
+use JsonSerializable;
 use SensitiveParameter;
 
 /**
  * Describes subscription configuration and its delivery summary.
  */
-final readonly class Endpoint
+final readonly class Endpoint implements JsonSerializable
 {
     private ?SensitiveString $secret;
 
@@ -37,7 +38,7 @@ final readonly class Endpoint
     public function __construct(
         public string $id,
         public string $name,
-        public string $url,
+        #[SensitiveParameter] public string $url,
         public array $events,
         public string $status,
         public string $signingAlgorithm,
@@ -97,7 +98,7 @@ final readonly class Endpoint
     }
 
     /**
-     * Exposes configuration diagnostics without revealing the signing secret.
+     * Exposes configuration diagnostics without revealing the signing secret or callback URL.
      *
      * @return array<string, mixed>
      */
@@ -106,7 +107,7 @@ final readonly class Endpoint
         return [
             'id' => $this->id,
             'name' => $this->name,
-            'url' => $this->url,
+            'url' => '[REDACTED]',
             'events' => $this->events,
             'status' => $this->status,
             'signingAlgorithm' => $this->signingAlgorithm,
@@ -119,5 +120,15 @@ final readonly class Endpoint
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
         ];
+    }
+
+    /**
+     * Uses the redacted diagnostic view for JSON logging and inspection.
+     *
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

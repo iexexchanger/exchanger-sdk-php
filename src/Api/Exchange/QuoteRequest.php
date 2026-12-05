@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Api\Exchange;
 
+use IEXExchanger\Sdk\Config;
+use IEXExchanger\Sdk\Internal\Http\JsonObjectMap;
 use InvalidArgumentException;
 use stdClass;
 
@@ -89,9 +91,10 @@ final readonly class QuoteRequest
     /**
      * Maps non-null inputs to their wire names while retaining zero and false values.
      *
+     * @param int $maxBytes Maximum encoded request bytes, used to bound checkbox maps before conversion.
      * @return QuotePayload
      */
-    public function toPayload(): array
+    public function toPayload(int $maxBytes = Config::DEFAULT_MAX_REQUEST_BODY_BYTES): array
     {
         return array_filter([
             'route_id' => $this->routeId,
@@ -108,9 +111,7 @@ final readonly class QuoteRequest
             'city_id' => $this->cityId,
             'type_rate' => $this->typeRate,
             'selected_fees' => $this->selectedFees,
-            'checkbox_agreements' => is_array($this->checkboxAgreements)
-                ? (object) $this->checkboxAgreements
-                : $this->checkboxAgreements,
+            'checkbox_agreements' => JsonObjectMap::normalize($this->checkboxAgreements, $maxBytes),
             'card_verification_required' => $this->cardVerificationRequired,
             'promo_code' => $this->promoCode,
             'selected_fee_type' => $this->selectedFeeType,

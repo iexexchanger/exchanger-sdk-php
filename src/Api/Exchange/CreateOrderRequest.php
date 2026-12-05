@@ -6,6 +6,7 @@ namespace IEXExchanger\Sdk\Api\Exchange;
 
 use IEXExchanger\Sdk\Config;
 use IEXExchanger\Sdk\Internal\Http\Executor;
+use IEXExchanger\Sdk\Internal\Http\JsonObjectMap;
 use InvalidArgumentException;
 use SensitiveParameter;
 use stdClass;
@@ -66,6 +67,7 @@ final readonly class CreateOrderRequest
     /**
      * Produces exchange input with the complete signed snapshot and faithful field maps.
      *
+     * @param int $maxBytes Maximum encoded request bytes, used to bound dynamic maps before conversion.
      * @return array{
      *     amount: string,
      *     route_id?: int,
@@ -103,17 +105,17 @@ final readonly class CreateOrderRequest
      *     device_type?: string
      * }
      */
-    public function toPayload(): array
+    public function toPayload(int $maxBytes = Config::DEFAULT_MAX_REQUEST_BODY_BYTES): array
     {
-        return $this->quote->toPayload() + array_filter([
+        return $this->quote->toPayload($maxBytes) + array_filter([
             'from_requisite' => $this->fromRequisite,
             'to_requisite' => $this->toRequisite,
             'snapshot' => $this->snapshot?->toPayload(),
-            'fields_in' => self::map($this->fieldsIn),
-            'fields_out' => self::map($this->fieldsOut),
-            'direction_fields' => self::map($this->directionFields),
-            'user_fields' => self::map($this->userFields),
-            'extra_out' => self::map($this->extraOut),
+            'fields_in' => JsonObjectMap::normalize($this->fieldsIn, $maxBytes),
+            'fields_out' => JsonObjectMap::normalize($this->fieldsOut, $maxBytes),
+            'direction_fields' => JsonObjectMap::normalize($this->directionFields, $maxBytes),
+            'user_fields' => JsonObjectMap::normalize($this->userFields, $maxBytes),
+            'extra_out' => JsonObjectMap::normalize($this->extraOut, $maxBytes),
             'outcome_amount' => $this->outcomeAmount,
             'receive_amount' => $this->receiveAmount,
             'income_account' => $this->incomeAccount,
@@ -134,17 +136,6 @@ final readonly class CreateOrderRequest
      */
     public function toJson(int $maxBytes = Config::DEFAULT_MAX_REQUEST_BODY_BYTES): string
     {
-        return Executor::encodeJson($this->toPayload(), $maxBytes);
-    }
-
-    /**
-     * Preserves the JSON object representation, including for an empty PHP array.
-     *
-     * @param array<string, mixed>|stdClass|null $map
-     * @return stdClass|null
-     */
-    private static function map(array|stdClass|null $map): ?stdClass
-    {
-        return is_array($map) ? (object) $map : $map;
+        return Executor::encodeJson($this->toPayload($maxBytes), $maxBytes);
     }
 }

@@ -7,6 +7,7 @@ namespace IEXExchanger\Sdk\Api\Webhooks;
 use IEXExchanger\Sdk\Api\RequestOptions;
 use IEXExchanger\Sdk\Api\Response;
 use IEXExchanger\Sdk\Internal\Http\Executor;
+use IEXExchanger\Sdk\Internal\Http\PathSegment;
 use SensitiveParameter;
 
 /**
@@ -45,7 +46,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EndpointResult>
      */
-    public function get(string $endpointId, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function get(#[SensitiveParameter] string $endpointId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request('GET', self::endpointPath($endpointId), true, $options, EndpointResult::fromPayload(...));
     }
@@ -80,7 +81,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EndpointResult>
      */
-    public function update(string $endpointId, #[SensitiveParameter] UpdateRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function update(#[SensitiveParameter] string $endpointId, #[SensitiveParameter] UpdateRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'PATCH',
@@ -99,7 +100,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<DeleteResult>
      */
-    public function delete(string $endpointId, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function delete(#[SensitiveParameter] string $endpointId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request('DELETE', self::endpointPath($endpointId), true, $options, DeleteResult::fromPayload(...));
     }
@@ -113,7 +114,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EndpointResult>
      */
-    public function rotateSecret(string $endpointId, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function rotateSecret(#[SensitiveParameter] string $endpointId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -162,11 +163,11 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<EventResult>
      */
-    public function getEvent(string $eventId, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function getEvent(#[SensitiveParameter] string $eventId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
-            self::PATH.'/events/'.rawurlencode($eventId),
+            self::PATH.'/events/'.PathSegment::encode($eventId),
             true,
             $options,
             EventResult::fromPayload(...),
@@ -192,7 +193,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<DeliveryResult>
      */
-    public function getDelivery(string $deliveryId, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function getDelivery(#[SensitiveParameter] string $deliveryId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request('GET', self::deliveryPath($deliveryId), true, $options, DeliveryResult::fromPayload(...));
     }
@@ -205,7 +206,7 @@ final readonly class WebhooksClient
      * @param RequestOptions|null $options
      * @return Response<DeliveryResult>
      */
-    public function retryDelivery(string $deliveryId, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function retryDelivery(#[SensitiveParameter] string $deliveryId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
@@ -222,9 +223,9 @@ final readonly class WebhooksClient
      * @param string $id
      * @return string
      */
-    private static function endpointPath(string $id): string
+    private static function endpointPath(#[SensitiveParameter] string $id): string
     {
-        return self::PATH.'/'.rawurlencode($id);
+        return self::PATH.'/'.PathSegment::encode($id);
     }
 
     /**
@@ -233,8 +234,8 @@ final readonly class WebhooksClient
      * @param string $id
      * @return string
      */
-    private static function deliveryPath(string $id): string
+    private static function deliveryPath(#[SensitiveParameter] string $id): string
     {
-        return self::PATH.'/deliveries/'.rawurlencode($id);
+        return self::PATH.'/deliveries/'.PathSegment::encode($id);
     }
 }

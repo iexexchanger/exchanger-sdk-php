@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Api\Verification;
 
+use IEXExchanger\Sdk\Config;
 use stdClass;
 
 /**
@@ -28,12 +29,13 @@ final readonly class OrderVerificationSubmitRequest
      *
      * @internal
      *
+     * @param int $maxBytes Maximum encoded request bytes passed to the nested identity form.
      * @return stdClass
      */
-    public function toPayload(): stdClass
+    public function toPayload(int $maxBytes = Config::DEFAULT_MAX_REQUEST_BODY_BYTES): stdClass
     {
         return (object) array_filter([
-            'identity' => $this->identity?->toPayload(),
+            'identity' => $this->identity?->toPayload($maxBytes),
             'card' => $this->card?->toPayload(),
         ], static fn (mixed $value): bool => $value !== null);
     }

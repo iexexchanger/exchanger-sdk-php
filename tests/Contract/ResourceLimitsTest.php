@@ -9,6 +9,8 @@ use GuzzleHttp\Psr7\HttpFactory;
 use IEXExchanger\Sdk\Api\Exception\ProtocolException;
 use IEXExchanger\Sdk\Api\Exchange\CreateOrderRequest;
 use IEXExchanger\Sdk\Api\Exchange\QuoteRequest;
+use IEXExchanger\Sdk\Api\Verification\IdentityVerificationCreateRequest;
+use IEXExchanger\Sdk\Api\Verification\OrderVerificationSubmitRequest;
 use IEXExchanger\Sdk\Config;
 use IEXExchanger\Sdk\Client;
 use IEXExchanger\Sdk\Credentials;
@@ -16,6 +18,7 @@ use IEXExchanger\Sdk\Api\Upload;
 use IEXExchanger\Sdk\Internal\Http\CanonicalQuery;
 use IEXExchanger\Sdk\Internal\Http\Executor;
 use IEXExchanger\Sdk\Internal\Http\JsonRequestBudget;
+use IEXExchanger\Sdk\Internal\Http\JsonObjectMap;
 use IEXExchanger\Sdk\Internal\Http\ResponseDecoder;
 use InvalidArgumentException;
 use JsonSerializable;
@@ -229,6 +232,166 @@ final class ResourceLimitsTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('body size limit');
         $order->toJson(strlen($encoded) - 1);
+    }
+
+    /**
+     * Rejects wide keyed maps before converting them into object properties.
+     */
+    public function testRequestMapsRejectWideArraysBeforeAllocation(): void
+    {
+        $wideMap = [];
+        for ($index = 0; $index < 200_000; $index++) {
+            $wideMap['field_'.$index] = true;
+        }
+        $cases = [
+            static fn (): string => (new CreateOrderRequest(new QuoteRequest('1', routeId: 1), fieldsIn: $wideMap))->toJson(64),
+            static fn (): array => (new QuoteRequest('1', routeId: 1, checkboxAgreements: $wideMap))->toPayload(64),
+            static fn (): \stdClass => (new IdentityVerificationCreateRequest(fields: $wideMap))->toPayload(64),
+            static fn (): \stdClass => (new OrderVerificationSubmitRequest(identity: new IdentityVerificationCreateRequest(fields: $wideMap)))->toPayload(64),
+        ];
+
+        foreach ($cases as $prepare) {
+            $before = memory_get_usage(true);
+            memory_reset_peak_usage();
+
+            try {
+                $prepare();
+                self::fail('The oversized map must be rejected before conversion.');
+            } catch (InvalidArgumentException $exception) {
+                self::assertStringContainsString('body size limit', $exception->getMessage());
+            }
+
+            self::assertLessThanOrEqual($before + 8_388_608, memory_get_peak_usage(true));
+        }
+    }
+
+    /**
+     * Propagates a small configured body limit through every public map conversion path.
+     */
+    public function testServicesRejectWideMapsBeforeDispatch(): void
+    {
+        $transport = new class () implements ClientInterface {
+            public int $calls = 0;
+
+            /**
+             * Detects any request that escapes the local map budget.
+             *
+             * @param RequestInterface $request
+             * @return ResponseInterface
+             */
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                $this->calls++;
+
+                throw new \LogicException('The oversized request reached the transport.');
+            }
+        };
+        $client = new Client(
+            new Config('https://example.test', new Credentials('1|synthetic-token', 'synthetic-secret'), maxRequestBodyBytes: 64),
+            $transport,
+            new HttpFactory(),
+        );
+        $wideMap = [];
+        for ($index = 0; $index < 200_000; $index++) {
+            $wideMap['field_'.$index] = true;
+        }
+        $order = new CreateOrderRequest(new QuoteRequest('1', routeId: 1), fieldsIn: $wideMap);
+        $quote = new QuoteRequest('1', routeId: 1, checkboxAgreements: $wideMap);
+        $identity = new IdentityVerificationCreateRequest(fields: $wideMap);
+
+        foreach ([
+            static fn () => $client->orders()->preflight($order),
+            static fn () => $client->orders()->create($order, 'durable-fixture-key'),
+            static fn () => $client->exchange()->simulate($order),
+            static fn () => $client->exchange()->quote($quote),
+            static fn () => $client->verification()->createIdentity($identity),
+            static fn () => $client->verification()->submitForOrder(1, new OrderVerificationSubmitRequest(identity: $identity)),
+        ] as $send) {
+            try {
+                $send();
+                self::fail('The oversized map must be rejected before dispatch.');
+            } catch (InvalidArgumentException $exception) {
+                self::assertStringContainsString('body size limit', $exception->getMessage());
+            }
+        }
+
+        self::assertSame(0, $transport->calls);
+    }
+
+    /**
+     * Preserves valid keyed maps at the exact encoded request boundary.
+     */
+    public function testKeyedMapsRetainExactJsonBoundary(): void
+    {
+        $request = new CreateOrderRequest(
+            new QuoteRequest('1', routeId: 1, checkboxAgreements: ['terms' => true]),
+            fieldsIn: ['note' => 'é'],
+        );
+        $encoded = $request->toJson();
+
+        self::assertSame($encoded, $request->toJson(strlen($encoded)));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('body size limit');
+        $request->toJson(strlen($encoded) - 1);
+    }
+
+    /**
+     * Preserves numeric field IDs while charging their object member names before conversion.
+     */
+    public function testRequestObjectMapPreservesNumericKeysAtExactBoundary(): void
+    {
+        $encoded = '{"7":"value"}';
+        $map = JsonObjectMap::normalize([7 => 'value'], strlen($encoded));
+        self::assertSame($encoded, json_encode($map, JSON_THROW_ON_ERROR));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('body size limit');
+        JsonObjectMap::normalize([7 => 'value'], strlen($encoded) - 1);
+    }
+
+    /**
+     * Rejects a wide numeric-key map before allocating its object property table.
+     */
+    public function testRequestObjectMapBoundsNumericKeysBeforeAllocation(): void
+    {
+        $wideMap = array_fill(0, 200_000, true);
+        $before = memory_get_usage(true);
+        memory_reset_peak_usage();
+
+        try {
+            JsonObjectMap::normalize($wideMap, 64);
+            self::fail('The oversized object map must be rejected before conversion.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString('body size limit', $exception->getMessage());
+        }
+
+        self::assertLessThanOrEqual($before + 8_388_608, memory_get_peak_usage(true));
+    }
+
+    /**
+     * Stops on the first oversized object members without copying the property table.
+     */
+    public function testJsonBudgetTraversesWideStandardObjectWithoutPropertyCopy(): void
+    {
+        $properties = [];
+        for ($index = 0; $index < 200_000; $index++) {
+            $properties['field_'.$index] = true;
+        }
+        $object = (object) $properties;
+        unset($properties);
+
+        $before = memory_get_usage(true);
+        memory_reset_peak_usage();
+
+        try {
+            JsonRequestBudget::assertWithinLimit($object, 64);
+            self::fail('The oversized object must be rejected before traversing its property table.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString('body size limit', $exception->getMessage());
+        }
+
+        self::assertLessThanOrEqual($before + 8_388_608, memory_get_peak_usage(true));
     }
 
     /**

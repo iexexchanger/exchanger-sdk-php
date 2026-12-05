@@ -140,6 +140,42 @@ final class SecretRedactionTest extends TestCase
     }
 
     /**
+     * Keeps response headers, envelope fields, and arbitrary detail text out of routine protocol diagnostics.
+     */
+    public function testProtocolExceptionObjectDiagnosticsOmitResponseData(): void
+    {
+        $detail = 'synthetic-protocol-detail-canary';
+        $header = 'synthetic-protocol-header-canary';
+        $filter = 'synthetic-protocol-filter-canary';
+        $metadata = new ResponseMetadata(
+            httpStatus: 502,
+            headers: ['X-Private-Diagnostic' => [$header]],
+            filters: (object) ['customer' => $filter],
+        );
+
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $exception = new ProtocolException($detail, $metadata);
+            self::assertSame($detail, $exception->getMessage());
+            self::assertSame($header, $exception->metadata->header('X-Private-Diagnostic'));
+
+            ob_start();
+            var_dump($exception);
+            $debugDump = (string) ob_get_clean();
+
+            foreach ([print_r($exception, true), $debugDump, json_encode($exception, JSON_THROW_ON_ERROR), print_r($exception->getTrace(), true)] as $diagnostic) {
+                foreach ([$detail, $header, $filter] as $privateValue) {
+                    self::assertStringNotContainsString($privateValue, $diagnostic);
+                }
+            }
+        } finally {
+            if ($previous !== false) {
+                ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
+    }
+
+    /**
      * Keeps response headers out of both structural and byte-limit rejection traces.
      */
     public function testResponseBudgetFailuresDoNotExposeHeadersInExceptionTraces(): void
@@ -460,14 +496,15 @@ final class SecretRedactionTest extends TestCase
     }
 
     /**
-     * Preserves access to a one-time subscription secret without exporting it.
+     * Preserves explicit webhook configuration access while redacting routine diagnostics.
      */
     public function testEndpointCannotBeExportedOrSerializedWithItsSecret(): void
     {
+        $callbackUrl = 'https://receiver.example/webhook?token=synthetic-url-token-canary';
         $endpoint = new Endpoint(
             id: 'endpoint-example',
             name: 'Example',
-            url: 'https://receiver.example/webhook',
+            url: $callbackUrl,
             events: ['order.updated'],
             status: 'active',
             signingAlgorithm: 'hmac-sha256',
@@ -483,7 +520,17 @@ final class SecretRedactionTest extends TestCase
         );
 
         self::assertSame(self::WEBHOOK_SECRET, $endpoint->secret());
+        self::assertSame($callbackUrl, $endpoint->url);
         self::assertStringNotContainsString(self::WEBHOOK_SECRET, var_export($endpoint, true));
+
+        ob_start();
+        var_dump($endpoint);
+        $debugDump = (string) ob_get_clean();
+        foreach ([print_r($endpoint, true), $debugDump, json_encode($endpoint, JSON_THROW_ON_ERROR)] as $diagnostic) {
+            self::assertStringNotContainsString('synthetic-url-token-canary', $diagnostic);
+            self::assertStringNotContainsString(self::WEBHOOK_SECRET, $diagnostic);
+        }
+
         $this->assertSerializationIsRejected($endpoint);
     }
 

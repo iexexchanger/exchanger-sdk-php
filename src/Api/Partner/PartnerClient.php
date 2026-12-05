@@ -7,6 +7,7 @@ namespace IEXExchanger\Sdk\Api\Partner;
 use IEXExchanger\Sdk\Api\RequestOptions;
 use IEXExchanger\Sdk\Api\Response;
 use IEXExchanger\Sdk\Internal\Http\Executor;
+use IEXExchanger\Sdk\Internal\Http\PathSegment;
 use IEXExchanger\Sdk\Internal\Http\Payload;
 use SensitiveParameter;
 
@@ -133,10 +134,10 @@ final readonly class PartnerClient
      * @param RequestOptions|null $options
      * @return Response<PayoutReceipt>
      */
-    public function payout(int $payoutId, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function payout(#[SensitiveParameter] int $payoutId, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->get(
-            '/private/partner/payouts/'.rawurlencode((string) $payoutId),
+            '/private/partner/payouts/'.PathSegment::encode($payoutId),
             true,
             $options,
             PayoutReceipt::fromPayload(...),

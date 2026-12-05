@@ -36,17 +36,47 @@ final class JsonRequestBudget
      */
     public static function assertWithinLimit(#[SensitiveParameter] array|object $body, int $maxBytes): void
     {
+        self::assertValueWithinLimit($body, $maxBytes, false);
+    }
+
+    /**
+     * Counts a keyed map as an object before its array-to-object conversion.
+     *
+     * Numeric PHP keys remain object member names on the wire. Nested arrays
+     * retain their ordinary JSON list or object representation.
+     *
+     * @param array<array-key, mixed>|stdClass $map
+     * @param int $maxBytes
+     * @return void
+     *
+     * @throws InvalidArgumentException If the converted map exceeds a budget.
+     */
+    public static function assertObjectMapWithinLimit(#[SensitiveParameter] array|stdClass $map, int $maxBytes): void
+    {
+        self::assertValueWithinLimit($map, $maxBytes, true);
+    }
+
+    /**
+     * Walks values without materializing their encoded representation.
+     *
+     * @param array<array-key, mixed>|object $body
+     * @param int $maxBytes
+     * @param bool $rootIsObject Whether the root array will be cast to an object.
+     * @return void
+     */
+    private static function assertValueWithinLimit(#[SensitiveParameter] array|object $body, int $maxBytes, bool $rootIsObject): void
+    {
         if ($maxBytes < 1) {
             throw new InvalidArgumentException('The API JSON request size limit must be positive.');
         }
 
-        /** @var list<array{mixed, int}> $pending */
-        $pending = [[$body, 0]];
+        /** @var list<array{mixed, int, bool}> $pending */
+        $pending = [[$body, 0, $rootIsObject]];
         $nodes = 1;
         $encodedBytes = 0;
 
         while ($pending !== []) {
-            [$value, $depth] = array_pop($pending);
+            [$value, $depth, $asObject] = array_pop($pending);
             if ($depth > self::MAX_DEPTH) {
                 throw new InvalidArgumentException('The API JSON request exceeds the nesting limit.');
             }
@@ -55,7 +85,7 @@ final class JsonRequestBudget
             // unrelated data after this walk. Only the native JSON object is safe.
             if (is_array($value) || ($value instanceof stdClass && get_class($value) === stdClass::class)) {
                 $entries = is_array($value) ? $value : get_object_vars($value);
-                $isList = is_array($value) && array_is_list($value);
+                $isList = !$asObject && is_array($value) && array_is_list($value);
                 self::charge(2, $maxBytes, $encodedBytes);
                 $first = true;
 
@@ -74,7 +104,7 @@ final class JsonRequestBudget
                         self::charge(1, $maxBytes, $encodedBytes);
                     }
 
-                    $pending[] = [$child, $depth + 1];
+                    $pending[] = [$child, $depth + 1, false];
                     $nodes++;
                 }
 

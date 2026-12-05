@@ -32,6 +32,8 @@ final readonly class Executor
 {
     private const string PREFIX = '/api/v3';
 
+    public const int MAX_PATH_BYTES = 16_384;
+
     /**
      * Binds the request pipeline to the configured origin and transport.
      *
@@ -46,6 +48,16 @@ final readonly class Executor
         private RequestFactoryInterface $requestFactory,
         private ?StreamFactoryInterface $streamFactory = null,
     ) {
+    }
+
+    /**
+     * Exposes the configured JSON ceiling to request types that must validate maps before conversion.
+     *
+     * @return int
+     */
+    public function maxRequestBodyBytes(): int
+    {
+        return $this->config->maxRequestBodyBytes;
     }
 
     /**
@@ -66,7 +78,7 @@ final readonly class Executor
      * @throws ProtocolException If the response is malformed.
      */
     public function get(
-        string $path,
+        #[SensitiveParameter] string $path,
         bool $signed,
         #[SensitiveParameter] ?RequestOptions $options,
         callable $decodeResult,
@@ -98,7 +110,7 @@ final readonly class Executor
      */
     public function request(
         string $method,
-        string $path,
+        #[SensitiveParameter] string $path,
         bool $signed,
         #[SensitiveParameter] ?RequestOptions $options,
         callable $decodeResult,
@@ -106,6 +118,10 @@ final readonly class Executor
         #[SensitiveParameter] array|object|string|null $body = null,
         #[SensitiveParameter] ?Upload $upload = null,
     ): Response {
+        if (strlen($path) > self::MAX_PATH_BYTES) {
+            throw new InvalidArgumentException('The API request path exceeds the client size limit.');
+        }
+
         if (!str_starts_with($path, '/') || strpbrk($path, "?#\r\n") !== false) {
             throw new InvalidArgumentException('The request path must be relative to the API prefix.');
         }
