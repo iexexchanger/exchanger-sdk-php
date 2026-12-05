@@ -152,7 +152,8 @@ final readonly class Executor
             throw new TransportException('The API request could not be sent or its HTTP response could not be received.');
         }
 
-        return (new ResponseDecoder($this->config->maxResponseBytes))->decode($response, $decodeResult);
+        return (new ResponseDecoder($this->config->maxResponseBytes, $this->config->maxResponseTokens))
+            ->decode($response, $decodeResult);
     }
 
     /**

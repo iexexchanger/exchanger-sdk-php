@@ -2,12 +2,14 @@
 
 ## v0.1.0 — 2026-12-05
 
+- Limited response bytes to 2 MiB by default and added a configurable JSON structural token budget before decoding to avoid memory exhaustion on compact, wide payloads.
+- Limited canonical query strings to 1,024 parameters, 64 KiB and 65,536 visited input entries before sorting or dispatch, including omitted nulls and empty arrays.
 - Stopped oversized default Guzzle responses during download with a separate bounded sink for each request, preserving HTTP metadata on size errors.
 - Protected API credentials and webhook signing secrets from object export and rejected serialization of objects that contain them.
 - Added nine typed, executable examples using the default Guzzle transport and a bounded webhook receiver.
 - Made Guzzle and its PSR-17 factory the built-in transport, with configurable connection and total timeouts and optional PSR-18 injection.
 - Raised the static-analysis gate to PHPStan's maximum level and added typed nested API results for account, partner, verification, exchange, and platform operations.
-- Raised the configurable API response limit to 128 MiB and corrected PSR stream cursor handling for outgoing requests and incoming responses.
+- Made the API response size configurable and corrected PSR stream cursor handling for outgoing requests and incoming responses.
 - Bounded incoming webhook verification, rejected ambiguous numeric header names and rounded fractional statuses, and documented the server's finite idempotency retention window.
 
 - Added the PHP 8.5 API client with PSR-18 transport and a PSR-17 request factory.

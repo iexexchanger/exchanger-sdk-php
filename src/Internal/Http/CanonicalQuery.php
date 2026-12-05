@@ -13,6 +13,12 @@ use InvalidArgumentException;
  */
 final class CanonicalQuery
 {
+    private const int MAX_PAIRS = 1_024;
+
+    private const int MAX_ENCODED_BYTES = 65_536;
+
+    private const int MAX_VISITED_NODES = 65_536;
+
     /**
      * Sorts encoded pairs bytewise while retaining explicit array indices.
      * Null parameters and empty arrays have no wire representation.
@@ -25,7 +31,9 @@ final class CanonicalQuery
     public static function encode(array $query): string
     {
         $pairs = [];
-        self::append($pairs, $query);
+        $encodedBytes = 0;
+        $visitedNodes = 0;
+        self::append($pairs, $query, $encodedBytes, $visitedNodes);
         sort($pairs, SORT_STRING);
 
         return implode('&', $pairs);
@@ -36,17 +44,35 @@ final class CanonicalQuery
      *
      * @param list<string> $pairs
      * @param array<array-key, mixed> $parameters
+     * @param int $encodedBytes Total pair and separator bytes accepted so far.
+     * @param int $visitedNodes Total array entries visited, including omitted values.
      * @param string $prefix
      * @param int $depth
      * @return void
      */
-    private static function append(array &$pairs, array $parameters, string $prefix = '', int $depth = 0): void
-    {
+    private static function append(
+        array &$pairs,
+        array $parameters,
+        int &$encodedBytes,
+        int &$visitedNodes,
+        string $prefix = '',
+        int $depth = 0,
+    ): void {
         if ($depth > 64) {
             throw new InvalidArgumentException('The API query exceeds the supported nesting depth.');
         }
 
+        // Count every supplied entry before omission. Otherwise a broad tree of
+        // nulls or empty arrays could bypass the wire-size and pair limits.
+        if (count($parameters) > self::MAX_VISITED_NODES - $visitedNodes) {
+            throw new InvalidArgumentException('The API query exceeds the maximum number of input entries.');
+        }
+
         foreach ($parameters as $key => $value) {
+            if ($visitedNodes >= self::MAX_VISITED_NODES) {
+                throw new InvalidArgumentException('The API query exceeds the maximum number of input entries.');
+            }
+            $visitedNodes++;
             if ($value === null) {
                 continue;
             }
@@ -56,9 +82,14 @@ final class CanonicalQuery
                 throw new InvalidArgumentException('Supply simple parameter names and use nested arrays for bracketed query parameters.');
             }
 
+            $nameLength = strlen($prefix) + strlen($segment) + ($prefix === '' ? 0 : 2);
+            if ($nameLength >= self::MAX_ENCODED_BYTES) {
+                throw new InvalidArgumentException('The API query exceeds the maximum encoded size.');
+            }
+
             $name = $prefix === '' ? $segment : $prefix.'['.$segment.']';
             if (is_array($value)) {
-                self::append($pairs, $value, $name, $depth + 1);
+                self::append($pairs, $value, $encodedBytes, $visitedNodes, $name, $depth + 1);
 
                 continue;
             }
@@ -68,7 +99,23 @@ final class CanonicalQuery
             }
 
             $wireValue = is_bool($value) ? (string) (int) $value : (string) $value;
-            $pairs[] = rawurlencode($name).'='.rawurlencode($wireValue);
+            if (count($pairs) >= self::MAX_PAIRS) {
+                throw new InvalidArgumentException('The API query exceeds the maximum number of parameters.');
+            }
+
+            $separatorBytes = $pairs === [] ? 0 : 1;
+            if ($nameLength + 1 + strlen($wireValue) + $separatorBytes > self::MAX_ENCODED_BYTES - $encodedBytes) {
+                throw new InvalidArgumentException('The API query exceeds the maximum encoded size.');
+            }
+
+            $pair = rawurlencode($name).'='.rawurlencode($wireValue);
+            $pairBytes = strlen($pair) + $separatorBytes;
+            if ($pairBytes > self::MAX_ENCODED_BYTES - $encodedBytes) {
+                throw new InvalidArgumentException('The API query exceeds the maximum encoded size.');
+            }
+
+            $pairs[] = $pair;
+            $encodedBytes += $pairBytes;
         }
     }
 }

@@ -14,7 +14,9 @@ use SensitiveParameter;
  */
 final readonly class Config
 {
-    public const int DEFAULT_MAX_RESPONSE_BYTES = 134_217_728;
+    public const int DEFAULT_MAX_RESPONSE_BYTES = 2_097_152;
+
+    public const int DEFAULT_MAX_RESPONSE_TOKENS = 50_000;
 
     public string $origin;
 
@@ -30,6 +32,7 @@ final readonly class Config
      * @param int $maxResponseBytes Maximum accepted response body size. The default transport also enforces it during download.
      * @param int $timeoutSeconds Total timeout for the default Guzzle transport.
      * @param int $connectTimeoutSeconds Connection timeout for the default Guzzle transport.
+     * @param int $maxResponseTokens Maximum JSON structural tokens accepted before decoding.
      *
      * @throws InvalidArgumentException If the origin or locale is invalid.
      */
@@ -41,8 +44,9 @@ final readonly class Config
         public int $maxResponseBytes = self::DEFAULT_MAX_RESPONSE_BYTES,
         public int $timeoutSeconds = 30,
         public int $connectTimeoutSeconds = 5,
+        public int $maxResponseTokens = self::DEFAULT_MAX_RESPONSE_TOKENS,
     ) {
-        if ($maxResponseBytes < 1 || $timeoutSeconds < 1 || $connectTimeoutSeconds < 1) {
+        if ($maxResponseBytes < 1 || $timeoutSeconds < 1 || $connectTimeoutSeconds < 1 || $maxResponseTokens < 1) {
             throw new InvalidArgumentException('Response and transport limits must be positive integers.');
         }
 

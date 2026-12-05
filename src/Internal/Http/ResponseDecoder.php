@@ -27,11 +27,14 @@ final readonly class ResponseDecoder
      * Binds the response parser to the caller's explicit memory bound.
      *
      * @param int $maxResponseBytes
+     * @param int $maxResponseTokens Maximum number of JSON structural characters outside strings.
      */
-    public function __construct(private int $maxResponseBytes = Config::DEFAULT_MAX_RESPONSE_BYTES)
-    {
-        if ($maxResponseBytes < 1) {
-            throw new InvalidArgumentException('The response size limit must be positive.');
+    public function __construct(
+        private int $maxResponseBytes = Config::DEFAULT_MAX_RESPONSE_BYTES,
+        private int $maxResponseTokens = Config::DEFAULT_MAX_RESPONSE_TOKENS,
+    ) {
+        if ($maxResponseBytes < 1 || $maxResponseTokens < 1) {
+            throw new InvalidArgumentException('The response size and token limits must be positive.');
         }
     }
 
@@ -195,6 +198,8 @@ final readonly class ResponseDecoder
                 throw new ProtocolException('The API response body exceeds the client size limit.', $metadata);
             }
         } while (!$stream->eof());
+
+        JsonTokenBudget::assertWithinLimit($content, $this->maxResponseTokens, $metadata);
 
         try {
             $decoded = json_decode($content, false, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);

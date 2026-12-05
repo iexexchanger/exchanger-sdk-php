@@ -40,7 +40,7 @@ Load `$token` and `$secret` from your application's secret store. The SDK sends 
 
 Supply the installation origin, such as `https://exchange.example`, to `Config`. Each API method supplies its own path. For a loopback sandbox, enable `allowInsecureLoopback` in the configuration. The built-in Guzzle transport has bounded connection and total timeouts, follows no redirects, sends no cookies, and does not retry or debug-log requests. You can inject your own PSR-18 client and PSR-17 factories through the other `Client` constructor parameters; the injected transport must return redirects, preserve signed request bytes, and disable automatic retries and debug logging.
 
-The maximum API response body is 128 MiB by default so a complete payment-system catalog page can be decoded. The built-in Guzzle transport applies this bound while downloading each response, including chunked responses, and stops before writing excess bytes to its temporary stream. The decoder also enforces the bound for injected PSR-18 transports, whose own network buffering remains the application's responsibility. Set `Config(maxResponseBytes: ...)` to the smallest bound your deployment needs and provision sufficient PHP memory for decoding that body. Responses above the configured bound raise `ProtocolException` with available HTTP metadata.
+The API response body is limited to 2 MiB and 50,000 JSON structural tokens by default. The built-in Guzzle transport applies the byte bound during download, including chunked responses, and stops before writing excess bytes to its temporary stream. The decoder enforces both bounds for injected PSR-18 transports, whose own network buffering remains the application's responsibility. Use pagination for large collections. If a legitimate response needs more room, set `Config(maxResponseBytes: ..., maxResponseTokens: ...)` and provision PHP memory for the decoded object graph, which can be much larger than the wire body. Exceeding either bound raises `ProtocolException` with available HTTP metadata.
 
 Responses expose the typed result, localized message, and metadata. The metadata includes the HTTP status, request and correlation IDs, and the server timestamp when available. API rejections throw `ApiException` with the server's machine-readable `errorCode`. An unexpected HTTP response throws `ProtocolException`, and a failed HTTP exchange throws `TransportException`.
 
@@ -72,7 +72,7 @@ $created = $client->orders()->create($body, $operationKey);
 
 Reuse the saved body and key after an ambiguous failure. For receipts, reuse the exact file bytes, filename and media type. The response metadata exposes `idempotencyReplayed`. Payment confirmation and provider-confirmed payment are separate fields.
 
-List methods accept documented filters and pagination. With cursor pagination, keep the filters and sort and use the server's next cursor. Receipts return their own after-ID continuation. `RequestOptions` accepts a locale, correlation ID and an optional idempotency key on writes.
+List methods accept documented filters and pagination. Queries are limited to 1,024 encoded parameters, 64 KiB after encoding, and 65,536 visited array entries including omitted values. Request a smaller page or narrower filter when a query reaches a bound. With cursor pagination, keep the filters and sort and use the server's next cursor. Receipts return their own after-ID continuation. `RequestOptions` accepts a locale, correlation ID and an optional idempotency key on writes.
 
 ## Verification, partner and webhooks
 
