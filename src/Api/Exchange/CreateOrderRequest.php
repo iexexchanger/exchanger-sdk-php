@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+namespace IEXExchanger\Sdk\Api\Exchange;
+
+use IEXExchanger\Sdk\Internal\Http\Executor;
+use InvalidArgumentException;
+use stdClass;
+
+/**
+ * Describes the same exchange inputs used by preflight, simulation and order creation.
+ *
+ * Dynamic field maps retain their JSON object form. File fields accept the opaque tokens
+ * returned by the corresponding route-field upload operation.
+ */
+final readonly class CreateOrderRequest
+{
+    /**
+     * Combines pricing and optional customer inputs with a server-issued route snapshot.
+     *
+     * @param QuoteRequest $quote
+     * @param string|null $fromRequisite
+     * @param string|null $toRequisite
+     * @param RouteSnapshot|null $snapshot
+     * @param array<string, mixed>|stdClass|null $fieldsIn
+     * @param array<string, mixed>|stdClass|null $fieldsOut
+     * @param array<string, mixed>|stdClass|null $directionFields
+     * @param array<string, mixed>|stdClass|null $userFields
+     * @param array<string, mixed>|stdClass|null $extraOut
+     * @param string|null $outcomeAmount
+     * @param string|null $receiveAmount An alias of outcomeAmount.
+     * @param string|null $incomeAccount An alias of fromRequisite.
+     * @param string|null $outcomeAccount An alias of toRequisite.
+     * @param string|null $country
+     * @param array{method: 'office', office_id: int}|array{method: 'courier', address: string}|array{method: 'agreement'}|null $handover
+     * @param string|null $deviceType
+     */
+    public function __construct(
+        public QuoteRequest $quote,
+        public ?string $fromRequisite = null,
+        public ?string $toRequisite = null,
+        public ?RouteSnapshot $snapshot = null,
+        public array|stdClass|null $fieldsIn = null,
+        public array|stdClass|null $fieldsOut = null,
+        public array|stdClass|null $directionFields = null,
+        public array|stdClass|null $userFields = null,
+        public array|stdClass|null $extraOut = null,
+        public ?string $outcomeAmount = null,
+        public ?string $receiveAmount = null,
+        public ?string $incomeAccount = null,
+        public ?string $outcomeAccount = null,
+        public ?string $country = null,
+        public ?array $handover = null,
+        public ?string $deviceType = null,
+    ) {
+        foreach ([$outcomeAmount, $receiveAmount] as $amount) {
+            if ($amount !== null) {
+                QuoteRequest::assertPositiveDecimal($amount);
+            }
+        }
+    }
+
+    /**
+     * Produces exchange input with the complete signed snapshot and faithful field maps.
+     *
+     * @return array<string, mixed>
+     */
+    public function toPayload(): array
+    {
+        return $this->quote->toPayload() + array_filter([
+            'from_requisite' => $this->fromRequisite,
+            'to_requisite' => $this->toRequisite,
+            'snapshot' => $this->snapshot?->toPayload(),
+            'fields_in' => self::map($this->fieldsIn),
+            'fields_out' => self::map($this->fieldsOut),
+            'direction_fields' => self::map($this->directionFields),
+            'user_fields' => self::map($this->userFields),
+            'extra_out' => self::map($this->extraOut),
+            'outcome_amount' => $this->outcomeAmount,
+            'receive_amount' => $this->receiveAmount,
+            'income_account' => $this->incomeAccount,
+            'outcome_account' => $this->outcomeAccount,
+            'country' => $this->country,
+            'handover' => $this->handover,
+            'device_type' => $this->deviceType,
+        ], static fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
+     * Encodes the order once so an application can persist the exact bytes for retries.
+     *
+     * @return string
+     *
+     * @throws InvalidArgumentException If a dynamic field cannot be represented as JSON.
+     */
+    public function toJson(): string
+    {
+        return Executor::encodeJson($this->toPayload());
+    }
+
+    /**
+     * Preserves the JSON object representation, including for an empty PHP array.
+     *
+     * @param array<string, mixed>|stdClass|null $map
+     * @return object|null
+     */
+    private static function map(array|stdClass|null $map): ?object
+    {
+        return is_array($map) ? (object) $map : $map;
+    }
+}

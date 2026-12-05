@@ -1,0 +1,236 @@
+<?php
+
+declare(strict_types=1);
+
+namespace IEXExchanger\Sdk\Api\Webhooks;
+
+use IEXExchanger\Sdk\Api\RequestOptions;
+use IEXExchanger\Sdk\Api\Response;
+use IEXExchanger\Sdk\Internal\Http\Executor;
+
+/**
+ * Manages webhook subscriptions, test events, and delivery history.
+ */
+final readonly class WebhooksClient
+{
+    private const string PATH = '/private/webhooks';
+
+    /**
+     * Connects webhook operations to the shared request executor.
+     *
+     * @internal
+     *
+     * @param Executor $executor
+     */
+    public function __construct(private Executor $executor)
+    {
+    }
+
+    /**
+     * Lists subscriptions and returns the event catalog and endpoint limits.
+     *
+     * @param RequestOptions|null $options
+     * @return Response<ListResult>
+     */
+    public function list(?RequestOptions $options = null): Response
+    {
+        return $this->executor->request('GET', self::PATH, true, $options, ListResult::fromPayload(...));
+    }
+
+    /**
+     * Reads the subscription configuration. Secrets appear in creation or rotation receipts.
+     *
+     * @param string $endpointId
+     * @param RequestOptions|null $options
+     * @return Response<EndpointResult>
+     */
+    public function get(string $endpointId, ?RequestOptions $options = null): Response
+    {
+        return $this->executor->request('GET', self::endpointPath($endpointId), true, $options, EndpointResult::fromPayload(...));
+    }
+
+    /**
+     * Registers a subscription and returns its one-time signing secret.
+     * Supply a caller-owned idempotency key to recover the same receipt after a timeout.
+     *
+     * @param CreateRequest $input
+     * @param RequestOptions|null $options
+     * @return Response<EndpointResult>
+     */
+    public function create(CreateRequest $input, ?RequestOptions $options = null): Response
+    {
+        return $this->executor->request(
+            'POST',
+            self::PATH,
+            true,
+            $options,
+            EndpointResult::fromPayload(...),
+            body: $input->toPayload(),
+        );
+    }
+
+    /**
+     * Changes only the supplied fields of an existing subscription.
+     *
+     * @param string $endpointId
+     * @param UpdateRequest $input
+     * @param RequestOptions|null $options
+     * @return Response<EndpointResult>
+     */
+    public function update(string $endpointId, UpdateRequest $input, ?RequestOptions $options = null): Response
+    {
+        return $this->executor->request(
+            'PATCH',
+            self::endpointPath($endpointId),
+            true,
+            $options,
+            EndpointResult::fromPayload(...),
+            body: $input->toPayload(),
+        );
+    }
+
+    /**
+     * Revokes a subscription while retaining its delivery history.
+     *
+     * @param string $endpointId
+     * @param RequestOptions|null $options
+     * @return Response<DeleteResult>
+     */
+    public function delete(string $endpointId, ?RequestOptions $options = null): Response
+    {
+        return $this->executor->request('DELETE', self::endpointPath($endpointId), true, $options, DeleteResult::fromPayload(...));
+    }
+
+    /**
+     * Replaces the subscription secret. Supply a caller-owned idempotency key
+     * to recover the same secret after an ambiguous transport failure.
+     *
+     * @param string $endpointId
+     * @param RequestOptions|null $options
+     * @return Response<EndpointResult>
+     */
+    public function rotateSecret(string $endpointId, ?RequestOptions $options = null): Response
+    {
+        return $this->executor->request(
+            'POST',
+            self::endpointPath($endpointId).'/rotate-secret',
+            true,
+            $options,
+            EndpointResult::fromPayload(...),
+        );
+    }
+
+    /**
+     * Queues an api.test event. The delivery list can be empty if no subscription matches.
+     *
+     * @param TestRequest|null $input
+     * @param RequestOptions|null $options
+     * @return Response<TestResult>
+     */
+    public function test(?TestRequest $input = null, ?RequestOptions $options = null): Response
+    {
+        return $this->executor->request(
+            'POST',
+            self::PATH.'/test',
+            true,
+            $options,
+            TestResult::fromPayload(...),
+            body: $input?->toPayload(),
+        );
+    }
+
+    /**
+     * Lists events using the documented page or cursor parameters and event filters.
+     *
+     * @param array<string, mixed> $query
+     * @param RequestOptions|null $options
+     * @return Response<EventsResult>
+     */
+    public function listEvents(array $query = [], ?RequestOptions $options = null): Response
+    {
+        return $this->executor->request('GET', self::PATH.'/events', true, $options, EventsResult::fromPayload(...), $query);
+    }
+
+    /**
+     * Reads a stored event with its delivery records.
+     *
+     * @param string $eventId
+     * @param RequestOptions|null $options
+     * @return Response<EventResult>
+     */
+    public function getEvent(string $eventId, ?RequestOptions $options = null): Response
+    {
+        return $this->executor->request(
+            'GET',
+            self::PATH.'/events/'.rawurlencode($eventId),
+            true,
+            $options,
+            EventResult::fromPayload(...),
+        );
+    }
+
+    /**
+     * Lists deliveries using the documented page or cursor parameters and delivery filters.
+     *
+     * @param array<string, mixed> $query
+     * @param RequestOptions|null $options
+     * @return Response<DeliveriesResult>
+     */
+    public function listDeliveries(array $query = [], ?RequestOptions $options = null): Response
+    {
+        return $this->executor->request('GET', self::PATH.'/deliveries', true, $options, DeliveriesResult::fromPayload(...), $query);
+    }
+
+    /**
+     * Reads a delivery with its recorded HTTP attempts.
+     *
+     * @param string $deliveryId
+     * @param RequestOptions|null $options
+     * @return Response<DeliveryResult>
+     */
+    public function getDelivery(string $deliveryId, ?RequestOptions $options = null): Response
+    {
+        return $this->executor->request('GET', self::deliveryPath($deliveryId), true, $options, DeliveryResult::fromPayload(...));
+    }
+
+    /**
+     * Schedules an eligible delivery again. The server may return an existing
+     * delivery state or reject a delivery tied to a retired protocol.
+     *
+     * @param string $deliveryId
+     * @param RequestOptions|null $options
+     * @return Response<DeliveryResult>
+     */
+    public function retryDelivery(string $deliveryId, ?RequestOptions $options = null): Response
+    {
+        return $this->executor->request(
+            'POST',
+            self::deliveryPath($deliveryId).'/retry',
+            true,
+            $options,
+            DeliveryResult::fromPayload(...),
+        );
+    }
+
+    /**
+     * Encodes the opaque endpoint identifier as one path segment.
+     *
+     * @param string $id
+     * @return string
+     */
+    private static function endpointPath(string $id): string
+    {
+        return self::PATH.'/'.rawurlencode($id);
+    }
+
+    /**
+     * Encodes the opaque delivery identifier as one path segment.
+     *
+     * @param string $id
+     * @return string
+     */
+    private static function deliveryPath(string $id): string
+    {
+        return self::PATH.'/deliveries/'.rawurlencode($id);
+    }
+}
