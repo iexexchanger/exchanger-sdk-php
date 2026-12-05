@@ -83,7 +83,7 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
                 'allow_redirects' => false,
                 'http_errors' => false,
                 'sink' => $sink,
-                'on_headers' => function (ResponseInterface $response) use (&$responseHead, &$headerLimitExceeded): void {
+                'on_headers' => function (#[SensitiveParameter] ResponseInterface $response) use (&$responseHead, &$headerLimitExceeded): void {
                     $responseHead = $response;
                     if (self::contentLengthExceeds($response, $this->config->maxResponseBytes)) {
                         $headerLimitExceeded = true;
@@ -121,7 +121,7 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
      * @param int $limit
      * @return bool
      */
-    private static function contentLengthExceeds(ResponseInterface $response, int $limit): bool
+    private static function contentLengthExceeds(#[SensitiveParameter] ResponseInterface $response, int $limit): bool
     {
         if (!in_array(strtolower($response->getHeaderLine('Content-Encoding')), ['', 'identity'], true)) {
             return false;
@@ -145,7 +145,7 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
      * @param ResponseInterface|null $response
      * @return ResponseMetadata
      */
-    private static function metadataFromHeaders(?ResponseInterface $response): ResponseMetadata
+    private static function metadataFromHeaders(#[SensitiveParameter] ?ResponseInterface $response): ResponseMetadata
     {
         if ($response === null) {
             return new ResponseMetadata(httpStatus: 0, headers: []);

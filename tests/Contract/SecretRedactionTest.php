@@ -140,6 +140,34 @@ final class SecretRedactionTest extends TestCase
     }
 
     /**
+     * Keeps response headers out of both structural and byte-limit rejection traces.
+     */
+    public function testResponseBudgetFailuresDoNotExposeHeadersInExceptionTraces(): void
+    {
+        $header = 'response-budget-header-canary';
+        $previous = ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            foreach ([
+                new ResponseDecoder(maxResponseTokens: 1),
+                new ResponseDecoder(maxResponseBytes: 1),
+            ] as $decoder) {
+                try {
+                    $decoder->decode(new HttpResponse(200, ['X-Private-Diagnostic' => $header], '{}'), ResponseDecoder::object(...));
+                    self::fail('The response must exceed the configured budget.');
+                } catch (ProtocolException $exception) {
+                    self::assertSame(200, $exception->metadata->httpStatus);
+                    self::assertStringNotContainsString($header, print_r($exception->getTrace(), true));
+                }
+            }
+        } finally {
+            if ($previous !== false) {
+                ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
+    }
+
+    /**
      * Keeps durable write identifiers out of validation traces and ordinary debug output.
      */
     public function testIdempotencyKeyIsRedactedFromValidationTraceAndDebugOutput(): void

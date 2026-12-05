@@ -3,6 +3,7 @@
 ## v0.1.0 — 2026-12-05
 
 - Removed raw typed-result and metadata arguments from malformed-response exception traces, including payment, account, and webhook hydration failures.
+- Hid response metadata from exception traces when byte or JSON structure limits reject an incoming body.
 - Redacted idempotency keys and customer review content from validation and transport traces and ordinary object debugging.
 - Escaped and bounded control-bearing API error messages and codes in routine exception diagnostics while providing explicit access to the exact server values.
 - Limited outgoing JSON to a configurable 4 MiB by default, with bounded structured-input preflight and exact-byte checks; rejected custom serializers that could expand after preflight.

@@ -32,7 +32,7 @@ final class JsonTokenBudget
     public static function assertWithinLimit(
         #[SensitiveParameter] string $json,
         int $maximumTokens,
-        ResponseMetadata $metadata,
+        #[SensitiveParameter] ResponseMetadata $metadata,
     ): void {
         $insideString = false;
         $escaped = false;
