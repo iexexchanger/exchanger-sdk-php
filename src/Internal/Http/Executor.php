@@ -126,6 +126,12 @@ final readonly class Executor
             throw new InvalidArgumentException('The request path must be relative to the API prefix.');
         }
 
+        // HTTP clients may remove dot segments after signing and send a
+        // different path from the one covered by the request signature.
+        if (preg_match('~(?:^|/)(?:\.|%2e){1,2}(?:/|$)~i', $path) === 1) {
+            throw new InvalidArgumentException('The API request path must not contain navigation segments.');
+        }
+
         $credentials = $this->config->credentials;
         if ($signed && $credentials === null) {
             throw new LogicException('Bearer and HMAC credentials are required for private API operations.');

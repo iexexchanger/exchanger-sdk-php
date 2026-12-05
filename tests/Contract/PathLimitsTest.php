@@ -99,6 +99,68 @@ final class PathLimitsTest extends TestCase
     }
 
     /**
+     * Rejects navigation segments before a transport can normalize the signed URI path.
+     */
+    public function testNavigationSegmentsAreRejectedBeforeDispatch(): void
+    {
+        $transport = new class () implements ClientInterface {
+            public int $calls = 0;
+
+            /**
+             * Counts any request that incorrectly passes path validation.
+             *
+             * @param RequestInterface $request
+             * @return ResponseInterface
+             */
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                $this->calls++;
+
+                return new HttpResponse(200, [], '{}');
+            }
+        };
+        $config = new Config('https://example.test', new Credentials('1|synthetic-token', 'synthetic-secret'));
+        $client = new Client($config, $transport, new HttpFactory());
+        $executor = new Executor($config, $transport, new HttpFactory());
+
+        self::assertSame('a..b', PathSegment::encode('a..b'));
+        self::assertSame('%252e%252e', PathSegment::encode('%2e%2e'));
+
+        foreach (['.', '..'] as $segment) {
+            foreach ([
+                static fn () => PathSegment::encode($segment),
+                static fn () => $client->platform()->publicContract($segment),
+                static fn () => $client->orders()->get($segment),
+                static fn () => $client->verification()->identity($segment),
+                static fn () => $client->webhooks()->get($segment),
+            ] as $send) {
+                self::expectNavigationFailure($send);
+            }
+        }
+
+        foreach (['/private/webhooks/..', '/public/contracts/.', '/private/webhooks/%2e%2e', '/public/contracts/.%2E'] as $path) {
+            self::expectNavigationFailure(static fn () => $executor->get($path, false, null, ResponseDecoder::object(...)));
+        }
+
+        self::assertSame(0, $transport->calls);
+    }
+
+    /**
+     * Asserts a path rejection without relying on service-specific error text.
+     *
+     * @param callable(): mixed $send
+     * @return void
+     */
+    private static function expectNavigationFailure(callable $send): void
+    {
+        try {
+            $send();
+            self::fail('A navigation segment must be rejected before dispatch.');
+        } catch (InvalidArgumentException) {
+        }
+    }
+
+    /**
      * Prevents rejected opaque identifiers from entering captured exception arguments.
      */
     public function testRejectedIdentifiersAreAbsentFromExceptionTraces(): void

@@ -24,11 +24,15 @@ final class PathSegment
      * @param string|int $identifier The exact public identifier supplied to an SDK operation.
      * @return string
      *
-     * @throws InvalidArgumentException If the identifier would exceed either path segment budget.
+     * @throws InvalidArgumentException If the identifier is a navigation segment or exceeds a byte budget.
      */
     public static function encode(#[SensitiveParameter] string|int $identifier): string
     {
         $value = (string) $identifier;
+        if ($value === '.' || $value === '..') {
+            throw new InvalidArgumentException('The API path identifier must not be a navigation segment.');
+        }
+
         $length = strlen($value);
         if ($length > self::MAX_INPUT_BYTES) {
             throw new InvalidArgumentException('The API path identifier exceeds the client size limit.');

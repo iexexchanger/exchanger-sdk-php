@@ -3,6 +3,7 @@
 ## v0.1.0 — 2026-12-05
 
 - Bounded opaque path identifiers before percent encoding, capped complete request paths before URL assembly, and hid rejected IDs from exception traces, preventing oversized caller input from exhausting a PHP worker or logs.
+- Rejected dot navigation segments before path signing so cURL cannot send a normalized path that differs from the signed bytes.
 - Removed raw typed-result and metadata arguments from malformed-response exception traces, including payment, account, and webhook hydration failures.
 - Hid response metadata from exception traces when byte or JSON structure limits reject an incoming body.
 - Redacted response metadata and arbitrary detail text from routine `ProtocolException` object and JSON diagnostics while preserving explicit metadata access.
