@@ -2,6 +2,7 @@
 
 ## v0.1.0 — 2026-12-05
 
+- Disabled automatic response decompression in the built-in transport, requested identity encoding, and rejected compressed responses before body download so the response byte limit covers raw transferred entity bytes.
 - Bounded opaque path identifiers before percent encoding, capped complete request paths before URL assembly, and hid rejected IDs from exception traces, preventing oversized caller input from exhausting a PHP worker or logs.
 - Rejected dot navigation segments before path signing so cURL cannot send a normalized path that differs from the signed bytes.
 - Removed raw typed-result and metadata arguments from malformed-response exception traces, including payment, account, and webhook hydration failures.

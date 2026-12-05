@@ -196,6 +196,72 @@ PHP;
     }
 
     /**
+     * Accepts an explicitly identity-encoded response through the default client.
+     */
+    public function testIdentityEncodedResponsePasses(): void
+    {
+        $this->withServer(function (string $origin): void {
+            $client = new Client(new Config(
+                origin: $origin,
+                locale: 'identity-encoded',
+                allowInsecureLoopback: true,
+            ));
+
+            self::assertSame('Local Transport', $client->platform()->ping()->result->siteName);
+        });
+    }
+
+    /**
+     * Refuses a chunked gzip entity at its headers before its delayed body.
+     */
+    public function testCompressedChunkedResponseStopsBeforeBodyDownload(): void
+    {
+        $this->withServer(function (string $origin): void {
+            $client = new Client(new Config(
+                origin: $origin,
+                locale: 'compressed-gzip-chunked',
+                allowInsecureLoopback: true,
+                maxResponseBytes: 64,
+                timeoutSeconds: 1,
+            ));
+
+            try {
+                $client->platform()->ping();
+                self::fail('The compressed response must be rejected before its delayed body.');
+            } catch (ProtocolException $exception) {
+                self::assertSame(200, $exception->metadata->httpStatus);
+                self::assertSame('req-compressed-gzip-chunked', $exception->metadata->requestId);
+                self::assertSame('The API response uses an unsupported content encoding.', $exception->getMessage());
+            }
+        });
+    }
+
+    /**
+     * Rejects a compressed entity whose declared wire length exceeds the cap.
+     */
+    public function testCompressedContentLengthStopsBeforeBodyDownload(): void
+    {
+        $this->withServer(function (string $origin): void {
+            $client = new Client(new Config(
+                origin: $origin,
+                locale: 'oversized-gzip-length',
+                allowInsecureLoopback: true,
+                maxResponseBytes: 64,
+                timeoutSeconds: 1,
+            ));
+
+            try {
+                $client->platform()->ping();
+                self::fail('The compressed response must be rejected before its delayed body.');
+            } catch (ProtocolException $exception) {
+                self::assertSame(200, $exception->metadata->httpStatus);
+                self::assertSame('req-oversized-gzip-length', $exception->metadata->requestId);
+                self::assertSame('The API response body exceeds the client size limit.', $exception->getMessage());
+            }
+        });
+    }
+
+    /**
      * Starts the deterministic loopback server and closes it after the assertions.
      *
      * @param Closure(string): void $callback

@@ -20,7 +20,7 @@ use SensitiveParameter;
 use Throwable;
 
 /**
- * Gives each default Guzzle request a separate bounded response sink.
+ * Gives each default Guzzle request a separate bounded wire-response sink.
  *
  * The underlying client keeps its connection and total timeouts. Calling
  * send() with explicit no-redirect and no-HTTP-error options matches the
@@ -63,8 +63,8 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
     }
 
     /**
-     * Sends the prepared request and bounds the decoded response body while
-     * Guzzle downloads it. A size rejection includes available HTTP headers.
+     * Sends the prepared request and bounds the response entity before any
+     * content decoding. A rejection includes available HTTP headers.
      *
      * @param RequestInterface $request
      * @return ResponseInterface
@@ -77,27 +77,43 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
         $sink = new BoundedResponseSink($this->config->maxResponseBytes);
         $responseHead = null;
         $headerLimitExceeded = false;
+        $unsupportedEncoding = false;
 
         try {
+            // Signature v2 does not cover Accept-Encoding. Asking for identity
+            // also prevents an intermediary from selecting compression by default.
+            $request = $request->withHeader('Accept-Encoding', 'identity');
+
             return $this->client->send($request, [
                 'allow_redirects' => false,
                 'http_errors' => false,
+                'decode_content' => false,
                 'sink' => $sink,
-                'on_headers' => function (#[SensitiveParameter] ResponseInterface $response) use (&$responseHead, &$headerLimitExceeded): void {
+                'on_headers' => function (#[SensitiveParameter] ResponseInterface $response) use (&$responseHead, &$headerLimitExceeded, &$unsupportedEncoding): void {
                     $responseHead = $response;
                     if (self::contentLengthExceeds($response, $this->config->maxResponseBytes)) {
                         $headerLimitExceeded = true;
 
                         throw new RuntimeException('The API response body exceeds the client size limit.');
                     }
+
+                    if (!self::hasIdentityEncoding($response)) {
+                        $unsupportedEncoding = true;
+
+                        throw new RuntimeException('The API response uses an unsupported content encoding.');
+                    }
                 },
             ]);
         } catch (Throwable $exception) {
             $sink->close();
-            if ($headerLimitExceeded || $sink->exceeded()) {
+            if ($headerLimitExceeded || $sink->exceeded() || $unsupportedEncoding) {
                 $metadata = self::metadataFromHeaders($responseHead);
                 if ($metadata->httpStatus >= 300 && $metadata->httpStatus < 400) {
                     throw new ProtocolException('The API origin returned a redirect.', $metadata);
+                }
+
+                if ($unsupportedEncoding) {
+                    throw new ProtocolException('The API response uses an unsupported content encoding.', $metadata);
                 }
 
                 throw new ProtocolException('The API response body exceeds the client size limit.', $metadata);
@@ -114,8 +130,8 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
     }
 
     /**
-     * Compares a trustworthy decimal Content-Length without integer overflow.
-     * Compressed responses are checked by the sink after decompression.
+     * Compares the response entity length without integer overflow. The sink
+     * measures the same raw entity bytes when no length is available.
      *
      * @param ResponseInterface $response
      * @param int $limit
@@ -123,10 +139,6 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
      */
     private static function contentLengthExceeds(#[SensitiveParameter] ResponseInterface $response, int $limit): bool
     {
-        if (!in_array(strtolower($response->getHeaderLine('Content-Encoding')), ['', 'identity'], true)) {
-            return false;
-        }
-
         $lengths = $response->getHeader('Content-Length');
         if (count($lengths) !== 1 || preg_match('/\A[0-9]+\z/', $lengths[0]) !== 1) {
             return false;
@@ -137,6 +149,17 @@ final readonly class BoundedGuzzleTransport implements ClientInterface
 
         return strlen($length) > strlen($limitText)
             || (strlen($length) === strlen($limitText) && strcmp($length, $limitText) > 0);
+    }
+
+    /**
+     * Allows only uncompressed entities, including an explicit identity label.
+     *
+     * @param ResponseInterface $response
+     * @return bool
+     */
+    private static function hasIdentityEncoding(#[SensitiveParameter] ResponseInterface $response): bool
+    {
+        return in_array(strtolower(trim($response->getHeaderLine('Content-Encoding'))), ['', 'identity'], true);
     }
 
     /**

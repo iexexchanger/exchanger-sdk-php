@@ -75,6 +75,7 @@ if ($path === '/api/v3/private/ping') {
     ]);
     $expected = 'sha256='.hash_hmac('sha256', $canonical, 'synthetic-loopback-hmac-secret');
     $authenticated = ($_SERVER['HTTP_AUTHORIZATION'] ?? '') === 'Bearer 7|synthetic-loopback-token'
+        && ($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '') === 'identity'
         && ($_SERVER['HTTP_X_API_SIGNATURE_VERSION'] ?? '') === 'v2'
         && preg_match('/\A[0-9]+\z/', $timestamp) === 1
         && $nonce !== ''
@@ -86,6 +87,7 @@ if (
     !in_array($path, ['/api/v3/ping', '/api/v3/private/ping'], true)
     || ($path === '/api/v3/private/ping' && !$authenticated)
     || ($path === '/api/v3/ping' && isset($_SERVER['HTTP_AUTHORIZATION']))
+    || ($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '') !== 'identity'
 ) {
     http_response_code(401);
     echo json_encode([
@@ -122,6 +124,35 @@ if ($locale === 'oversized-chunked') {
     echo "0\r\n\r\n";
 
     return;
+}
+
+if ($locale === 'oversized-gzip-length' || $locale === 'compressed-gzip-chunked') {
+    // This valid gzip member contains an empty DEFLATE payload and a large
+    // filename header. It consumes wire bytes without producing JSON bytes.
+    $gzip = "\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\x03"
+        .str_repeat('A', 131_072)."\0\x03\x00".str_repeat("\0", 8);
+
+    header('Content-Encoding: gzip');
+    header('X-Request-Id: req-'.$locale);
+    if ($locale === 'oversized-gzip-length') {
+        header('Content-Length: '.strlen($gzip));
+    } else {
+        header('Transfer-Encoding: chunked');
+    }
+
+    flush();
+    sleep(2);
+    if ($locale === 'oversized-gzip-length') {
+        echo $gzip;
+    } else {
+        echo dechex(strlen($gzip))."\r\n".$gzip."\r\n0\r\n\r\n";
+    }
+
+    return;
+}
+
+if ($locale === 'identity-encoded') {
+    header('Content-Encoding: identity');
 }
 
 echo json_encode([

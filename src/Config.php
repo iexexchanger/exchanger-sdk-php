@@ -33,7 +33,7 @@ final readonly class Config
      * @param Credentials|null $credentials Required by the signed endpoint.
      * @param string|null $locale The default API response locale.
      * @param bool $allowInsecureLoopback Allows HTTP on localhost, 127.0.0.1, or [::1].
-     * @param int $maxResponseBytes Maximum accepted response body size. The default transport also enforces it during download.
+     * @param int $maxResponseBytes Maximum accepted response body size. The default transport enforces it on the raw entity during download.
      * @param int $timeoutSeconds Total timeout for the default Guzzle transport.
      * @param int $connectTimeoutSeconds Connection timeout for the default Guzzle transport.
      * @param int $maxResponseTokens Maximum JSON structural tokens accepted before decoding.

@@ -10,8 +10,8 @@ use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 
 /**
- * Stops a default Guzzle transfer before more than the configured body bytes
- * can be written to its per-request temporary stream.
+ * Stops a default Guzzle transfer before more than the configured raw entity
+ * bytes can be written to its per-request temporary stream.
  *
  * @internal
  */
