@@ -198,7 +198,7 @@ final readonly class ExchangeClient
      * @param RequestOptions|null $options
      * @return Response<QuoteResult>
      */
-    public function quote(QuoteRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function quote(#[SensitiveParameter] QuoteRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',

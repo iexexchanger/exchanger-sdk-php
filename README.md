@@ -96,7 +96,7 @@ List methods accept documented filters and pagination. Queries are limited to 1,
 
 Opaque identifiers placed in URL path segments are limited to 4,096 input bytes and 8,192 bytes after percent encoding. The complete API-relative path is limited to 16,384 bytes. The SDK checks these limits before allocating an escaped URL or sending a request; accepted identifiers keep the same percent-encoded wire representation.
 
-`RequestOptions` and request DTOs hide sensitive values from ordinary `print_r`, `var_dump`, and `json_encode` diagnostics. Generic `json_encode($request)` now returns redacted diagnostics; call the documented `toPayload()` or `toJson()` method when you need the exact API payload. Public properties remain accessible for application logic. Explicit `var_export` and native `serialize` of these public objects can still include their values; select safe fields before exporting them.
+`RequestOptions`, request DTOs, and `VerificationQuery` hide sensitive values from ordinary `print_r`, `var_dump`, and `json_encode` diagnostics. Generic `json_encode($request)` now returns redacted diagnostics; call the documented `toPayload()`, `toJson()`, or `toQuery()` method when you need the exact API payload. Public properties remain accessible for application logic. Explicit `var_export` and native `serialize` of these public objects can still include their values; select safe fields before exporting them.
 
 ## Verification, partner and webhooks
 

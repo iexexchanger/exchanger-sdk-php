@@ -13,10 +13,14 @@ use IEXExchanger\Sdk\Api\Verification\CardVerificationCreateRequest;
 use IEXExchanger\Sdk\Api\Verification\IdentityVerificationCreateRequest;
 use IEXExchanger\Sdk\Api\Verification\OrderVerificationSubmitRequest;
 use IEXExchanger\Sdk\Api\Verification\UploadIntentCreateRequest;
+use IEXExchanger\Sdk\Api\Verification\VerificationQuery;
 use IEXExchanger\Sdk\Api\Webhooks\CreateRequest as WebhookCreateRequest;
 use IEXExchanger\Sdk\Api\Webhooks\TestRequest as WebhookTestRequest;
 use IEXExchanger\Sdk\Api\Webhooks\UpdateRequest as WebhookUpdateRequest;
+use IEXExchanger\Sdk\Client;
+use IEXExchanger\Sdk\Config;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -107,6 +111,64 @@ final class RequestDtoDiagnosticsTest extends TestCase
         self::assertSame('card-number-canary', $card->toPayload()['card_number']);
         self::assertStringContainsString('identity-field-canary', json_encode($submission->toPayload(), JSON_THROW_ON_ERROR));
         self::assertSame('intent-resource-canary', $intent->toPayload()['resource_id']);
+    }
+
+    /**
+     * Hides an order reference in diagnostics while keeping its exact query parameter.
+     */
+    public function testVerificationQueryRedactsOrderAndPreservesWireSelectors(): void
+    {
+        $query = new VerificationQuery(
+            order: 'customer-order-query-canary',
+            routeId: 12,
+            incomePaymentSystem: 3,
+            outcomePaymentSystem: 4,
+        );
+
+        self::assertDiagnosticsOmit($query, ['customer-order-query-canary']);
+        self::assertSame([
+            'order' => 'customer-order-query-canary',
+            'route_id' => 12,
+            'income_payment_system' => 3,
+            'outcome_payment_system' => 4,
+        ], $query->toQuery());
+        self::assertSame(['order' => '73'], (new VerificationQuery(order: 73))->toQuery());
+    }
+
+    /**
+     * Redacts query, quote, and upload-intent inputs in captured exception arguments.
+     */
+    public function testServiceTracesOmitCallerControlledInputObjects(): void
+    {
+        $client = new Client(new Config('https://example.test'));
+        $calls = [
+            ['customer-order-trace-canary', static fn () => $client->verification()->requirements(
+                new VerificationQuery(order: 'customer-order-trace-canary'),
+            )],
+            ['quote-promo-trace-canary', static fn () => $client->exchange()->quote(
+                new QuoteRequest('10', routeId: 1, promoCode: 'quote-promo-trace-canary'),
+            )],
+            ['intent-resource-trace-canary', static fn () => $client->verification()->createUploadIntent(
+                new UploadIntentCreateRequest('identity_verification', resourceId: 'intent-resource-trace-canary'),
+            )],
+        ];
+
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            foreach ($calls as [$privateValue, $send]) {
+                try {
+                    $send();
+                    self::fail('A private API call without credentials must be rejected.');
+                } catch (LogicException $exception) {
+                    $trace = var_export($exception->getTrace(), true);
+                    self::assertFalse(str_contains($trace, $privateValue), 'A request value appeared in exception arguments.');
+                }
+            }
+        } finally {
+            if ($previous !== false) {
+                ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
     }
 
     /**

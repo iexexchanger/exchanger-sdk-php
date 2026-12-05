@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Api\Verification;
 
+use JsonSerializable;
+use SensitiveParameter;
+
 /**
  * Selects an order, a route, or a pair of payment systems for a requirements lookup.
  */
-final readonly class VerificationQuery
+final readonly class VerificationQuery implements JsonSerializable
 {
     /**
      * Stores the available selectors for a verification requirements request.
@@ -18,7 +21,7 @@ final readonly class VerificationQuery
      * @param int|null $outcomePaymentSystem
      */
     public function __construct(
-        public string|int|null $order = null,
+        #[SensitiveParameter] public string|int|null $order = null,
         public ?int $routeId = null,
         public ?int $incomePaymentSystem = null,
         public ?int $outcomePaymentSystem = null,
@@ -40,5 +43,30 @@ final readonly class VerificationQuery
             'income_payment_system' => $this->incomePaymentSystem,
             'outcome_payment_system' => $this->outcomePaymentSystem,
         ], static fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
+     * Shows the selector type without exposing a customer order reference.
+     *
+     * @return array{hasOrder: bool, routeId: int|null, incomePaymentSystem: int|null, outcomePaymentSystem: int|null}
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'hasOrder' => $this->order !== null,
+            'routeId' => $this->routeId,
+            'incomePaymentSystem' => $this->incomePaymentSystem,
+            'outcomePaymentSystem' => $this->outcomePaymentSystem,
+        ];
+    }
+
+    /**
+     * Uses the redacted diagnostic shape for generic JSON serialization.
+     *
+     * @return array{hasOrder: bool, routeId: int|null, incomePaymentSystem: int|null, outcomePaymentSystem: int|null}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

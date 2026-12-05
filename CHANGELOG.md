@@ -2,6 +2,8 @@
 
 ## v0.1.0 — 2026-12-05
 
+- Redacted customer order references from routine `VerificationQuery` diagnostics and signed-request exception traces while preserving the exact `toQuery()` representation.
+- Redacted quote and upload-intent input objects from exception trace arguments.
 - Redacted checkout links, payment requisites, file tokens, and raw result objects from routine `PaymentInstructions` and `FieldUpload` diagnostics; explicit result properties remain available.
 - Redacted filenames and file bytes from ordinary `Upload` object and JSON diagnostics while preserving exact multipart signing and transmission.
 - Bounded incoming webhook headers and event types before signature verification, and made the receiver example reject excess headers before reading the body.

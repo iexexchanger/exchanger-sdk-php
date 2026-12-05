@@ -35,7 +35,7 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<VerificationRequirements>
      */
-    public function requirements(?VerificationQuery $query = null, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function requirements(#[SensitiveParameter] ?VerificationQuery $query = null, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'GET',
@@ -220,7 +220,7 @@ final readonly class VerificationClient
      * @param RequestOptions|null $options
      * @return Response<UploadIntent>
      */
-    public function createUploadIntent(UploadIntentCreateRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
+    public function createUploadIntent(#[SensitiveParameter] UploadIntentCreateRequest $input, #[SensitiveParameter] ?RequestOptions $options = null): Response
     {
         return $this->executor->request(
             'POST',
