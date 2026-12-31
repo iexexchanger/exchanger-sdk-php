@@ -12,7 +12,7 @@ Use PHP 8.5 with the cURL extension and Composer 2. The SDK requires [Guzzle 8](
 composer require iexexchanger/exchanger-sdk-php
 ```
 
-This branch documents the upcoming **0.2** release. To try it from source, run `composer install` in this directory and save the example below beside `composer.json`.
+**Upgrading from 0.1.x?** Version 0.2 changes the client constructor, resource methods and response fields. Review the [migration table](CHANGELOG.md#breaking-changes) before upgrading.
 
 ## Check your connection
 

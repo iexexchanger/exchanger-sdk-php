@@ -1,21 +1,37 @@
 # Changelog
 
-## Unreleased · 0.2.0
+## v0.2.0 — 2026-12-31
 
-- Released the SDK under the [MIT License](LICENSE).
-- Built a new client with fourteen resources over one shared connection. The [integration guide](docs/workflows.md) covers configuration, checkout, recovery and incoming events.
-- Moved HTTP transfers to Guzzle 8.9.1, Guzzle PSR-7 3.x and Promises 3.x. Applications can supply a dedicated client for middleware and tests. The SDK restricts transfers to the configured protocol and rejects default form encoders that would change signed bytes.
-- Bound all 79 Public API operations to a native catalog generated from OpenAPI. Each operation owns its route template, authentication, body format and operation key policy.
-- Introduced typed requests, result models, structured failures and tracing metadata. Monetary inputs preserve decimal precision and route snapshots carry the published form revision.
-- Added bounded page traversal, standalone webhook verification and explicit recovery for saved writes.
-- Reject unknown fields in saved payouts before submission. Omitted or null amounts still request the full balance.
-- Verify the destination currency when a payout receipt supplies one. Historical receipts can still have a null currency.
-- Stop pagination when a continuation changes the original ordering or fails to advance.
-- Check that a verification lookup includes an order, a route or both payment systems before sending it.
-- Snapshot nested form values before signing. Reject repeated JSON names, ambiguous replay headers and incomplete Guzzle responses before exposing a result.
-- Validate calendar dates and signed counters on incoming webhooks. Keep envelope extensions and reject unexpected fields inside the event data.
-- Keep PHPStan caches separate across checkouts. Composer archives include runtime classes, examples and documentation, with local tooling files excluded.
-- Added eleven executable examples and public distribution checks. The API in this release requires updating application code before upgrading.
+`Exchanger` brings all 79 Public API v3 operations together in 14 typed resources. Configure Guzzle once, then pass an individual resource such as `$client->catalog` or `$client->history` to the part of your application that needs it.
+
+### Breaking changes
+
+Use PHP 8.5 with cURL and Composer 2. If your application pins Guzzle 7 or PSR-7 2.x, update those constraints to allow `guzzlehttp/guzzle` `^8.9.1` and `guzzlehttp/psr7` `^3.8`.
+
+Replace `Client` and `Config` with `Exchanger` and `Configuration` in the `IEXExchanger\Sdk` namespace. Pass a dedicated Guzzle client through the `http` argument of `Configuration` if you use custom middleware.
+
+| Task | 0.1.x | 0.2.0 |
+| --- | --- | --- |
+| Credential arguments | `bearerToken`, `hmacSecret` | `apiKey`, `secret` |
+| Check credentials | `$client->platform()->privatePing()` | `$client->system->authenticate()` |
+| Submit a saved order | `$client->orders()->create($body, $key)` | `$client->exchange->submit($body, $key)` |
+| Read a response | `$reply->result`, `$reply->metadata` | `$reply->data`, `$reply->meta` |
+
+### Working with the API
+
+- Keep the decimal amount and the snapshot from `$client->exchange->quote()` together. `$client->exchange->preflight()` reports missing fields before an order is created.
+- Save the bytes from `$order->json()` with the operation key. After a timeout, submit the same pair so the server can recognize a retry.
+- Limit an order import with `$client->history->pages($maxPages, $query)`. The generator stops if the next page changes the sort order or fails to advance.
+- Verify the original webhook body with `Webhooks\Verifier` in a receiver that has no API credentials.
+
+### Validation and recovery
+
+- Guzzle sends the signed request body unchanged. The client rejects conflicting request encoders, ambiguous replay headers and incomplete responses.
+- The webhook verifier checks calendar dates and signed counters while allowing new envelope fields.
+- Saved payout requests reject unknown fields. An omitted or null amount still requests the full balance. The client checks the currency when present and accepts historical receipts with a null currency.
+- Verification lookups require an order, a route or both payment systems.
+
+See the [integration guide](docs/workflows.md) for the full workflow. This version is released under the [MIT License](LICENSE).
 
 ## v0.1.0 — 2026-12-05
 
