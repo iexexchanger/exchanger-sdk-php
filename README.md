@@ -1,6 +1,6 @@
-# iEXExchanger for PHP
+# iEXExchanger PHP SDK
 
-Build a server-side checkout for an iEXExchanger installation. Find an exchange route, show the customer a quote and check their form before submitting an order. The client covers Public API v3. A standalone verifier handles incoming v2 webhooks.
+Get exchange quotes, create orders and track payments with Public API v3.
 
 [API reference](docs/api.md) · [Integration guide](docs/workflows.md) · [Examples](examples/README.md)
 
