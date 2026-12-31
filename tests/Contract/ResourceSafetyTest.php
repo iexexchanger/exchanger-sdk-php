@@ -266,6 +266,27 @@ final class ResourceSafetyTest extends TestCase
             ['id' => 1, 'public_id' => self::CANARY],
             static fn (Exchanger $client) => $client->orders->find(self::CANARY),
         ];
+        $payment = [
+            'checking' => false,
+            'provider_confirmed' => false,
+            'provider_confirmed_at' => null,
+            'timeline' => [],
+            'timeline_truncated' => false,
+        ];
+        $acceptedAt = '2026-12-31T12:15:00+04:00';
+        foreach ([
+            'missing current provider status' => [],
+            'confirmation without a timestamp' => ['current_status' => null, 'provider_confirmed' => true],
+            'timestamp without confirmation' => ['current_status' => null, 'provider_confirmed_at' => $acceptedAt],
+            'invalid confirmation date' => [
+                'current_status' => null, 'provider_confirmed' => true, 'provider_confirmed_at' => '2026-02-30T08:15:00Z',
+            ],
+        ] as $problem => $fields) {
+            yield $problem => [
+                ['order' => ['public_id' => '1', 'tracking_id' => self::CANARY], 'payment' => $fields + $payment],
+                static fn (Exchanger $client) => $client->payments->status(self::CANARY),
+            ];
+        }
         yield 'missing payment details' => [
             ['payment_instructions' => [
                 'tracking_id' => self::CANARY,
@@ -315,6 +336,102 @@ final class ResourceSafetyTest extends TestCase
         yield 'incorrect field upload token' => [
             ['file' => ['token' => self::CANARY, 'public_id' => 1]],
             static fn (Exchanger $client) => $client->files->attachField(1, 'in', 1, new Upload('a.csv', 'fixture', 'text/csv')),
+        ];
+        $intent = self::pendingIntent();
+        $committed = ['status' => 'committed'] + $intent;
+        $photo = new Upload('card.jpg', 'synthetic', 'image/jpeg');
+        yield 'allocation returned a committed intent' => [
+            ['upload_intent' => $committed],
+            static fn (Exchanger $client) => $client->files->begin(new Input\Intent('card_verification')),
+        ];
+        yield 'allocation changed the verification purpose' => [
+            ['upload_intent' => $intent],
+            static fn (Exchanger $client) => $client->files->begin(new Input\Intent('identity_verification')),
+        ];
+        yield 'commit returned a pending intent' => [
+            ['upload_intent' => $intent],
+            static fn (Exchanger $client) => $client->files->commit('15', $photo),
+        ];
+        yield 'commit refers to another UUID' => [
+            ['upload_intent' => $committed],
+            static fn (Exchanger $client) => $client->files->commit('abcdef01-1234-4000-8000-000000000002', $photo),
+        ];
+        yield 'commit changed the uploaded file length' => [
+            ['upload_intent' => ['file' => ['size' => 8]] + $committed],
+            static fn (Exchanger $client) => $client->files->commit('15', $photo),
+        ];
+        yield 'status refers to another numeric ID' => [
+            ['upload_intent' => $intent],
+            static fn (Exchanger $client) => $client->files->status('00016'),
+        ];
+        foreach ([
+            'missing upload UUID format' => ['uuid' => self::CANARY],
+            'nonpositive upload ID' => ['id' => 0],
+            'blank upload status' => ['status' => ' '],
+            'negative file size' => ['file' => ['size' => -1]],
+            'invalid file checksum length' => ['file' => ['checksum' => str_repeat('a', 63)]],
+            'invalid file checksum characters' => ['file' => ['checksum' => str_repeat('x', 64)]],
+            'negative upload limit' => ['max_bytes' => -1, 'allowed_extensions' => []],
+            'zero upload limit with available extensions' => ['max_bytes' => 0],
+            'zero limit after commit' => ['status' => 'committed', 'max_bytes' => 0, 'allowed_extensions' => []],
+        ] as $problem => $fields) {
+            yield $problem => [
+                ['upload_intent' => $fields + $intent],
+                static fn (Exchanger $client) => $client->files->status($intent['uuid']),
+            ];
+        }
+    }
+
+    /**
+     * Reserves a card photograph and follows the slot by either supported identifier.
+     * A post-commit recovery can already report consumption. Reads must also preserve
+     * newer states and a pending slot disabled by a change to the upload policy.
+     *
+     * @return void
+     */
+    public function testUploadLifecyclePreservesWireIdentifiersAndNullableMetadata(): void
+    {
+        $intent = self::pendingIntent();
+        $checksum = strtoupper(hash('sha256', 'synthetic'));
+        $committed = ['status' => 'committed', 'file' => ['checksum' => $checksum, 'size' => 9]] + $intent;
+        $mock = new MockHandler([
+            self::envelope(['upload_intent' => $intent]),
+            self::envelope(['upload_intent' => $committed]),
+            self::envelope(['upload_intent' => ['status' => 'consumed'] + $intent]),
+            self::envelope(['upload_intent' => ['status' => 'future_state'] + $intent]),
+            self::envelope(['upload_intent' => ['allowed_extensions' => [], 'max_bytes' => 0] + $intent]),
+        ]);
+        $files = self::client($mock)->files;
+        $pending = $files->begin(new Input\Intent('card_verification'))->data;
+        self::assertNull($pending->file->size);
+        $photo = new Upload('card.jpg', 'synthetic', 'image/jpeg');
+        $stored = $files->commit(strtoupper($pending->uuid), $photo)->data;
+        self::assertSame($checksum, $stored->file->checksum);
+        $recovered = $files->commit('00015', $photo)->data;
+        self::assertSame('consumed', $recovered->status);
+        self::assertNull($recovered->file->size);
+        self::assertSame('future_state', $files->status('015')->data->status);
+        $disabled = $files->status(strtoupper($pending->uuid))->data;
+        self::assertSame(0, $disabled->maxBytes);
+        self::assertSame([], $disabled->allowedExtensions);
+    }
+
+    /**
+     * Provides both identifiers of the same reservation. Metadata is nullable until
+     * storage has accepted the first complete upload.
+     *
+     * @return array{id:int, uuid:string, purpose:string, status:string, allowed_extensions:list<string>, max_bytes:int, file:array{size:null, checksum:null}}
+     */
+    private static function pendingIntent(): array
+    {
+        return [
+            'id' => 15,
+            'uuid' => 'abcdef01-1234-4000-8000-000000000001',
+            'purpose' => 'card_verification',
+            'status' => 'pending',
+            'allowed_extensions' => ['jpg'],
+            'max_bytes' => 1_000_000,
+            'file' => ['size' => null, 'checksum' => null],
         ];
     }
 

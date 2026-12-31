@@ -18,6 +18,18 @@ use stdClass;
 final class Value
 {
     /**
+     * Recognizes the UUID spelling shared by upload reservations and signed deliveries.
+     * Letter case is immaterial for lookup, but signing still requires the original text.
+     *
+     * @param string $value Identifier or nonce exactly as received.
+     * @return bool Whether all five hexadecimal groups have the expected length.
+     */
+    public static function isUuid(#[SensitiveParameter] string $value): bool
+    {
+        return preg_match('/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i', $value) === 1;
+    }
+
+    /**
      * Checks that all supplied identifiers refer to a single record. Partial
      * projections can omit a nested reference without introducing a sentinel ID.
      *

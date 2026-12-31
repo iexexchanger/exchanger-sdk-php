@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Resources;
 
+use Closure;
+use IEXExchanger\Sdk\Exception\ProtocolException;
 use IEXExchanger\Sdk\Input;
 use IEXExchanger\Sdk\Internal\Guard;
 use IEXExchanger\Sdk\Internal\Operation;
@@ -60,22 +62,31 @@ final readonly class Files
         #[SensitiveParameter] Input\Intent $input,
         #[SensitiveParameter] ?Options $options = null,
     ): Response {
+        $purpose = $input->fields()['purpose'];
+
         return $this->session->request(
             Operation::FilesBegin,
-            Value::field('upload_intent', Model\UploadIntent::decode(...)),
+            Value::field('upload_intent', static function (#[SensitiveParameter] mixed $value) use ($purpose): Model\UploadIntent {
+                $intent = Model\UploadIntent::decode($value);
+                if ($intent->status !== 'pending' || $intent->purpose !== $purpose) {
+                    throw new ProtocolException('Expected a pending upload intent for the requested verification purpose.');
+                }
+
+                return $intent;
+            }),
             json: $input->json($this->session->maxRequestBodyBytes()),
             options: $options,
         );
     }
 
     /**
-     * Inspects a temporary upload by its intent UUID.
+     * Inspects a temporary upload by its intent UUID or numeric ID.
      *
      * Check the reported status, file metadata and commit or consumption timestamps before
      * retrying a transfer. If the intent has expired or been consumed, request an appropriate
      * new slot for new evidence.
      *
-     * @param string $intent UUID returned when the verification upload was reserved.
+     * @param string $intent UUID or positive decimal ID returned at allocation.
      * @param Options|null $options
      * @return Response<Model\UploadIntent>
      *
@@ -92,7 +103,7 @@ final readonly class Files
     ): Response {
         return $this->session->request(
             Operation::FilesStatus,
-            Value::field('upload_intent', Model\UploadIntent::decode(...)),
+            self::intentDecoder($intent),
             path: ['intent' => $intent],
             options: $options,
         );
@@ -105,7 +116,7 @@ final readonly class Files
      * The committed UUID can then be supplied with the appropriate verification. Inspect the
      * intent after a timeout before attempting another upload.
      *
-     * @param string $intent UUID of the unconsumed upload slot for this verification field.
+     * @param string $intent UUID or positive decimal ID of the reserved upload slot.
      * @param Upload $upload Original document or photo bytes with the intended filename and media type.
      * @param Options|null $options
      * @return Response<Model\UploadIntent>
@@ -126,11 +137,46 @@ final readonly class Files
     ): Response {
         return $this->session->request(
             Operation::FilesCommit,
-            Value::field('upload_intent', Model\UploadIntent::decode(...)),
+            self::intentDecoder($intent, strlen($upload->bytes)),
             path: ['intent' => $intent],
             upload: $upload,
             options: $options,
         );
+    }
+
+    /**
+     * Binds a response to the requested slot without altering the signed path.
+     * Numeric lookups ignore leading zeroes and UUID lookups ignore letter case.
+     *
+     * Reads preserve new server states. A successful commit can return a stored
+     * file already consumed during recovery. Its size, when present, describes
+     * the original file without the multipart framing.
+     *
+     * @param string $reference Original path segment.
+     * @param int|null $uploadBytes Original byte count for a commit, absent for status lookups.
+     * @return Closure(mixed): Model\UploadIntent
+     */
+    private static function intentDecoder(#[SensitiveParameter] string $reference, ?int $uploadBytes = null): Closure
+    {
+        return Value::field('upload_intent', static function (#[SensitiveParameter] mixed $value) use ($reference, $uploadBytes): Model\UploadIntent {
+            $intent = Model\UploadIntent::decode($value);
+            $matches = preg_match('/\A[0-9]+\z/', $reference) === 1
+                ? ltrim($reference, '0') === (string) $intent->id
+                : strcasecmp($reference, $intent->uuid) === 0;
+            if (!$matches) {
+                throw new ProtocolException('The response belongs to another upload intent.');
+            }
+            if ($uploadBytes !== null) {
+                if (!in_array($intent->status, ['committed', 'consumed'], true)) {
+                    throw new ProtocolException('Unexpected upload intent status after commit.');
+                }
+                if ($intent->file->size !== null && $intent->file->size !== $uploadBytes) {
+                    throw new ProtocolException('The stored file size differs from the uploaded byte count.');
+                }
+            }
+
+            return $intent;
+        });
     }
 
     /**

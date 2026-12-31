@@ -227,7 +227,7 @@ final class TypedAccountPartnerVerificationTest extends TestCase
     {
         $intent = Model\UploadIntent::decode(self::object([
             'id' => 15,
-            'uuid' => 'synthetic-intent',
+            'uuid' => '00000000-0000-4000-8000-000000000015',
             'purpose' => 'identity_verification',
             'resource_type' => null,
             'resource_id' => null,

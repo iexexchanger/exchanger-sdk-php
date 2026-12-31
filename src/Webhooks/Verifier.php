@@ -7,6 +7,7 @@ namespace IEXExchanger\Sdk\Webhooks;
 use IEXExchanger\Sdk\Exception\InputException;
 use IEXExchanger\Sdk\Internal\Json;
 use IEXExchanger\Sdk\Internal\Timestamp;
+use IEXExchanger\Sdk\Internal\Value;
 use IEXExchanger\Sdk\Internal\WebhookNumbers;
 use LogicException;
 use SensitiveParameter;
@@ -36,8 +37,6 @@ final readonly class Verifier
     public const int DEFAULT_MAX_HEADER_FIELDS = 128;
     public const int DEFAULT_MAX_HEADER_BYTES = 65_536;
     public const int DEFAULT_MAX_EVENT_TYPE_BYTES = 128;
-
-    private const string UUID = '/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i';
 
     private SensitiveParameterValue $secret;
 
@@ -129,8 +128,8 @@ final readonly class Verifier
             ($signed['signature-version'] ?? '') !== 'v2'
             || strlen($type) > $this->maxEventTypeBytes
             || preg_match('/\A[A-Za-z0-9._:-]+\z/', $type) !== 1
-            || preg_match(self::UUID, $id) !== 1
-            || preg_match(self::UUID, $nonce) !== 1
+            || !Value::isUuid($id)
+            || !Value::isUuid($nonce)
             || !self::positiveInteger($timestamp)
             || !self::positiveInteger($attempt)
             || abs($now - (int) $timestamp) > $this->toleranceSeconds

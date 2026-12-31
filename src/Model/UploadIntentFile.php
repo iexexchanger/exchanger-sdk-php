@@ -34,7 +34,8 @@ final readonly class UploadIntentFile extends Record
      * Reads the stored path independently of the original filename and MIME type.
      *
      * A missing size stays null so an intent awaiting its file is distinguishable from a
-     * recorded zero-byte length.
+     * recorded zero-byte length. When supplied, the SHA-256 digest must contain all
+     * 64 hexadecimal digits. The caller can compare it with the original file.
      *
      * @param stdClass $raw
      * @throws ProtocolException
@@ -47,5 +48,11 @@ final readonly class UploadIntentFile extends Record
         $this->mime = isset($raw->mime) ? Value::text($raw->mime) : null;
         $this->size = isset($raw->size) ? Value::integer($raw->size) : null;
         $this->checksum = isset($raw->checksum) ? Value::text($raw->checksum) : null;
+        if ($this->size !== null && $this->size < 0) {
+            throw new ProtocolException('Invalid uploaded file size.');
+        }
+        if ($this->checksum !== null && preg_match('/\A[0-9a-f]{64}\z/i', $this->checksum) !== 1) {
+            throw new ProtocolException('Invalid uploaded file checksum.');
+        }
     }
 }

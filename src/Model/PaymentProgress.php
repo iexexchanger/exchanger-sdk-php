@@ -6,6 +6,7 @@ namespace IEXExchanger\Sdk\Model;
 
 use IEXExchanger\Sdk\Exception\ProtocolException;
 use IEXExchanger\Sdk\Internal\Record;
+use IEXExchanger\Sdk\Internal\Timestamp;
 use IEXExchanger\Sdk\Internal\Value;
 use SensitiveParameter;
 use stdClass;
@@ -36,10 +37,11 @@ final readonly class PaymentProgress extends Record
     public bool $timelineTruncated;
 
     /**
-     * Decodes the ordered timeline and the optional current_status independently.
+     * Checks provider confirmation against its recorded instant. The server derives
+     * the flag from that timestamp, independently of the customer's declaration.
      *
-     * The provider_confirmed_at field accepts null so an unconfirmed payment can still
-     * report whether checking is active.
+     * A legacy payment may have no confirmation or current status. Both fields must
+     * still be present so a partial response cannot masquerade as a pending payment.
      *
      * @param stdClass $raw
      * @throws ProtocolException
@@ -50,7 +52,11 @@ final readonly class PaymentProgress extends Record
         $this->checking = Value::flag($raw->checking ?? null);
         $this->providerConfirmed = Value::flag($raw->provider_confirmed ?? null);
         $this->providerConfirmedAt = Value::nullable($raw, 'provider_confirmed_at', Value::text(...));
-        $this->currentStatus = isset($raw->current_status) ? ProviderState::decode($raw->current_status) : null;
+        if ($this->providerConfirmed !== ($this->providerConfirmedAt !== null)
+            || ($this->providerConfirmedAt !== null && !Timestamp::valid($this->providerConfirmedAt))) {
+            throw new ProtocolException('Inconsistent payment confirmation or invalid confirmation time.');
+        }
+        $this->currentStatus = Value::nullable($raw, 'current_status', ProviderState::decode(...));
         $this->timeline = Value::items($raw->timeline ?? null, OrderPaymentTimelineItem::decode(...));
         $this->timelineTruncated = Value::flag($raw->timeline_truncated ?? null);
     }

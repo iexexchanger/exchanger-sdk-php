@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## v0.2.1 — 2026-12-31
 
-- The sandbox checks both payment decisions, receipt pagination and exact payout balances. It verifies the signed payment notification independently of the subscription test event.
-- The [integration guide](docs/workflows.md) explains when a payment is confirmed and how to handle concurrent requests that return HTTP 409.
+- Payment status now requires an explicit `current_status` field. A null value remains valid while the provider has no status to report.
+- Upload responses must match the requested verification purpose or reservation. A commit with a different file size or an unfinished upload now raises a protocol error.
+- Payment status rejects a confirmation flag that disagrees with its timestamp or a confirmation time without a valid date and time zone.
+- The [integration guide](docs/workflows.md) covers upload recovery, provider confirmation and how to handle HTTP 409 during concurrent writes.
 
 ## v0.2.0 — 2026-12-31
 
