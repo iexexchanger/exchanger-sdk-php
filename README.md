@@ -6,12 +6,12 @@ Build a server-side checkout for an iEXExchanger installation. Find an exchange 
 
 ## Install
 
-This checkout targets **OpenAPI 5.0.0** at `/api/v3`. To try the changes before release, run the [examples from this checkout](examples/README.md) against a server with the same contract. The installation command below selects the published release. Check the [changelog](CHANGELOG.md) for differences.
+**Version 0.3.0 requires a server that implements the OpenAPI 5.0.0 contract at `/api/v3`.** If you are upgrading from 0.2.x, review the [breaking changes](CHANGELOG.md#breaking-changes) before switching clients.
 
 Use PHP 8.5 with the cURL extension and Composer 2. The SDK requires [Guzzle 8](https://github.com/guzzle/guzzle/tree/8.9/docs) from version 8.9.1. Composer installs its PSR-7 and Promises packages automatically.
 
 ```sh
-composer require iexexchanger/exchanger-sdk-php
+composer require 'iexexchanger/exchanger-sdk-php:^0.3'
 ```
 
 ## Check your connection
