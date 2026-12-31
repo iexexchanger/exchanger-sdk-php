@@ -11,16 +11,56 @@ $requestUri = $_SERVER['REQUEST_URI'] ?? null;
 $path = parse_url(is_string($requestUri) ? $requestUri : '', PHP_URL_PATH);
 $locale = $_SERVER['HTTP_X_LOCALE'] ?? null;
 
-if ($path === '/api/v3/private/test-upload') {
+/**
+ * Reconstructs the canonical request on the receiving side using independent
+ * fixture expectations. In particular, the upload digest comes from PHP's
+ * received file after the multipart framing has been removed.
+ */
+$validSignature = static function (string $method, string $path, string $digest, string $key): bool {
+    $rawTimestamp = $_SERVER['HTTP_X_API_TIMESTAMP'] ?? null;
+    $timestamp = is_string($rawTimestamp) ? $rawTimestamp : '';
+    $rawNonce = $_SERVER['HTTP_X_API_NONCE'] ?? null;
+    $nonce = is_string($rawNonce) ? $rawNonce : '';
+    $rawSignature = $_SERVER['HTTP_X_API_SIGNATURE'] ?? null;
+    $signature = is_string($rawSignature) ? $rawSignature : '';
+    $canonical = implode("\n", [
+        'v2',
+        $method,
+        $path,
+        '',
+        $digest,
+        $timestamp,
+        $nonce,
+        $key,
+    ]);
+    $expected = 'sha256='.hash_hmac('sha256', $canonical, 'synthetic-loopback-hmac-secret');
+    return ($_SERVER['REQUEST_METHOD'] ?? '') === $method
+        && ($_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '') === $key
+        && ($_SERVER['HTTP_AUTHORIZATION'] ?? '') === 'Bearer 7|synthetic-loopback-token'
+        && ($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '') === 'identity'
+        && ($_SERVER['HTTP_X_API_SIGNATURE_VERSION'] ?? '') === 'v2'
+        && preg_match('/\A[0-9]+\z/', $timestamp) === 1
+        && $nonce !== ''
+        && hash_equals($expected, $signature);
+};
+
+if ($path === '/api/v3/private/exchange/orders/1/receipts') {
     $file = $_FILES['file'] ?? null;
     $temporaryPath = is_array($file) ? ($file['tmp_name'] ?? null) : null;
     if (
-        ($_SERVER['REQUEST_METHOD'] ?? null) !== 'POST'
-        || ($_SERVER['HTTP_AUTHORIZATION'] ?? null) !== 'Bearer 7|synthetic-loopback-token'
+        count($_FILES) !== 1
+        || $_POST !== []
         || !is_string($temporaryPath)
         || !is_uploaded_file($temporaryPath)
     ) {
         http_response_code(400);
+
+        return;
+    }
+
+    $digest = hash_file('sha256', $temporaryPath);
+    if ($digest === false || !$validSignature('POST', $path, $digest, 'fixture-receipt-key')) {
+        http_response_code(401);
 
         return;
     }
@@ -33,7 +73,7 @@ if ($path === '/api/v3/private/test-upload') {
             'filename' => $file['name'],
             'content_type' => $file['type'],
             'size_bytes' => $file['size'],
-            'sha256' => hash_file('sha256', $temporaryPath),
+            'sha256' => $digest,
         ],
         'meta' => [
             'request_id' => 'req-upload-accepted',
@@ -57,29 +97,7 @@ if ($path === '/api/v3/ping' && $locale === 'de') {
 
 $authenticated = false;
 if ($path === '/api/v3/private/ping') {
-    $rawTimestamp = $_SERVER['HTTP_X_API_TIMESTAMP'] ?? null;
-    $timestamp = is_string($rawTimestamp) ? $rawTimestamp : '';
-    $rawNonce = $_SERVER['HTTP_X_API_NONCE'] ?? null;
-    $nonce = is_string($rawNonce) ? $rawNonce : '';
-    $rawSignature = $_SERVER['HTTP_X_API_SIGNATURE'] ?? null;
-    $signature = is_string($rawSignature) ? $rawSignature : '';
-    $canonical = implode("\n", [
-        'v2',
-        'GET',
-        '/api/v3/private/ping',
-        '',
-        hash('sha256', ''),
-        $timestamp,
-        $nonce,
-        '',
-    ]);
-    $expected = 'sha256='.hash_hmac('sha256', $canonical, 'synthetic-loopback-hmac-secret');
-    $authenticated = ($_SERVER['HTTP_AUTHORIZATION'] ?? '') === 'Bearer 7|synthetic-loopback-token'
-        && ($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '') === 'identity'
-        && ($_SERVER['HTTP_X_API_SIGNATURE_VERSION'] ?? '') === 'v2'
-        && preg_match('/\A[0-9]+\z/', $timestamp) === 1
-        && $nonce !== ''
-        && hash_equals($expected, $signature);
+    $authenticated = $validSignature('GET', $path, hash('sha256', ''), '');
 }
 
 header('Content-Type: application/json');
@@ -177,7 +195,25 @@ if ($locale === 'identity-encoded') {
     header('Content-Encoding: identity');
 }
 
-echo json_encode([
+if ($locale === 'rate-limit') {
+    http_response_code(429);
+    header('Retry-After: 11');
+    echo json_encode([
+        'state' => 1,
+        'message' => 'Retry later.',
+        'code' => 429,
+        'error' => ['code' => 'fixture_limit', 'type' => 'fixture_limit', 'details' => null],
+        'meta' => [
+            'request_id' => 'req-rate-limit',
+            'correlation_id' => 'corr-rate-limit',
+            'timestamp' => '2026-12-05T14:00:00+04:00',
+        ],
+    ], JSON_THROW_ON_ERROR);
+
+    return;
+}
+
+$body = json_encode([
     'state' => 0,
     'message' => 'OK',
     'result' => [
@@ -191,3 +227,30 @@ echo json_encode([
         'timestamp' => '2026-12-05T14:00:00+04:00',
     ],
 ], JSON_THROW_ON_ERROR);
+
+if ($locale === 'truncated-body') {
+    // The full JSON value arrives, but the declared entity is still incomplete.
+    header('Content-Length: '.(strlen($body) + 64));
+    echo $body;
+
+    return;
+}
+
+if ($locale === 'chunked-exact' || $locale === 'chunked-one-over') {
+    header('X-Request-Id: req-'.$locale);
+    header('Transfer-Encoding: chunked');
+    $padded = str_pad($body, $locale === 'chunked-exact' ? 65_536 : 65_537, ' ');
+    foreach (str_split($padded, 4_096) as $chunk) {
+        echo dechex(strlen($chunk))."\r\n".$chunk."\r\n";
+        flush();
+    }
+    if ($locale === 'chunked-one-over') {
+        // Keep the connection open so buffering until EOF would time out.
+        sleep(2);
+    }
+    echo "0\r\n\r\n";
+
+    return;
+}
+
+echo $body;

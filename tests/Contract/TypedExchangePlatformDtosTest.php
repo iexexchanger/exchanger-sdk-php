@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Tests\Contract;
 
-use IEXExchanger\Sdk\Api\Exception\ProtocolException;
-use IEXExchanger\Sdk\Api\Exchange\CreateOrderRequest;
-use IEXExchanger\Sdk\Api\Exchange\PaymentStatus;
-use IEXExchanger\Sdk\Api\Exchange\Preflight;
-use IEXExchanger\Sdk\Api\Exchange\QuoteRequest;
-use IEXExchanger\Sdk\Api\Exchange\RouteCapabilities;
-use IEXExchanger\Sdk\Api\Platform\ClientApiHealth;
-use IEXExchanger\Sdk\Api\ResponseMetadata;
+use IEXExchanger\Sdk\Exception\InputException;
+use IEXExchanger\Sdk\Exception\ProtocolException;
+use IEXExchanger\Sdk\Input;
+use IEXExchanger\Sdk\Model;
 use JsonException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
@@ -21,6 +18,67 @@ use stdClass;
  */
 final class TypedExchangePlatformDtosTest extends TestCase
 {
+    /**
+     * Historical order rates can be display text. Both money fields still
+     * need values, and an exact zero must remain distinct from a blank answer.
+     *
+     * @return void
+     */
+    public function testOrderAmountsRequireNonemptyMonetaryStrings(): void
+    {
+        $fields = (object) ['give' => '0.00', 'receive' => '10.000', 'rate' => '1 USD = 1 USDT'];
+        self::assertSame('0.00', Model\OrderAmounts::decode($fields)->give);
+
+        $fields->give = '';
+        $this->expectException(ProtocolException::class);
+        Model\OrderAmounts::decode($fields);
+    }
+
+    /**
+     * Each side of an exchange can use a different kind of route selector.
+     * The resulting quote and order bodies must use the same field names.
+     *
+     * @return void
+     */
+    public function testPricingPreservesMixedRouteSelectors(): void
+    {
+        $quote = new Input\Quote('10.040', Input\Route::pair(7, 'USDT'));
+        $expected = ['from_currency_id' => 7, 'to' => 'USDT', 'amount' => '10.040'];
+
+        self::assertSame($expected, $quote->fields());
+        self::assertSame($expected, (new Input\NewOrder($quote))->fields());
+        self::assertSame(
+            ['from' => 'USD', 'to_currency_id' => 8, 'amount' => '10'],
+            (new Input\Quote('10', Input\Route::pair('USD', 8)))->fields(),
+        );
+    }
+
+    /**
+     * Invalid selectors cannot be used to build pricing input.
+     * Cases cover both identifier and literal currency selection.
+     *
+     * @param callable(): Input\Route $buildRoute
+     */
+    #[DataProvider('invalidRouteSelectors')]
+    public function testPricingRejectsInvalidRouteSelectors(callable $buildRoute): void
+    {
+        $this->expectException(InputException::class);
+        $buildRoute();
+    }
+
+    /**
+     * Exercises both sides of an incomplete pair and invalid route numbers.
+     *
+     * @return iterable<string, array{callable(): Input\Route}>
+     */
+    public static function invalidRouteSelectors(): iterable
+    {
+        yield 'zero route ID' => [static fn (): Input\Route => Input\Route::id(0)];
+        yield 'source only' => [static fn (): Input\Route => Input\Route::pair(1, '')];
+        yield 'destination only' => [static fn (): Input\Route => Input\Route::pair('  ', 'USD')];
+        yield 'negative ID' => [static fn (): Input\Route => Input\Route::pair('USD', -1)];
+    }
+
     /**
      * Verifies payment status and timeline members have stable native types.
      *
@@ -43,14 +101,14 @@ final class TypedExchangePlatformDtosTest extends TestCase
             ],
         ]);
 
-        $status = PaymentStatus::fromPayload($wire, self::metadata());
+        $status = Model\ExchangeOrderPaymentStatus::decode($wire);
 
-        self::assertNotNull($status->currentStatus);
-        self::assertSame('settled', $status->currentStatus->key);
-        self::assertSame(4, $status->currentStatus->value);
-        self::assertSame('received', $status->timeline[0]->key);
-        self::assertNull($status->timeline[0]->statusValue);
-        self::assertSame($wire, $status->wire);
+        self::assertNotNull($status->payment->currentStatus);
+        self::assertSame('settled', $status->payment->currentStatus->key);
+        self::assertSame(4, $status->payment->currentStatus->value);
+        self::assertSame('received', $status->payment->timeline[0]->key);
+        self::assertNull($status->payment->timeline[0]->statusValue);
+        self::assertSame($wire, $status->raw);
     }
 
     /**
@@ -74,7 +132,7 @@ final class TypedExchangePlatformDtosTest extends TestCase
 
         $this->expectException(ProtocolException::class);
 
-        PaymentStatus::fromPayload($wire, self::metadata());
+        Model\ExchangeOrderPaymentStatus::decode($wire);
     }
 
     /**
@@ -101,7 +159,7 @@ final class TypedExchangePlatformDtosTest extends TestCase
             'snapshot' => self::snapshot(),
         ]);
 
-        $preflight = Preflight::fromPayload($wire, self::metadata());
+        $preflight = Model\ExchangeOrderPreflight::decode($wire);
 
         self::assertSame('failed', $preflight->checks->local);
         self::assertSame('to_requisite', $preflight->missingFields[0]->field);
@@ -109,16 +167,16 @@ final class TypedExchangePlatformDtosTest extends TestCase
         self::assertSame('invalid_requisite', $preflight->validationIssues[0]->code);
         self::assertInstanceOf(stdClass::class, $preflight->validationIssues[0]->meta);
         self::assertSame('server-specific', $preflight->validationIssues[0]->meta->hint);
-        self::assertSame('100.000000000000000001', $preflight->quote->give);
-        self::assertSame($wire, $preflight->wire);
+        self::assertSame('100.000000000000000001', $preflight->quote->amounts->give);
+        self::assertSame($wire, $preflight->raw);
     }
 
     /**
-     * Keeps the API's historical empty-list representation of validation errors usable.
+     * Keeps the API's empty-list representation of validation errors usable.
      *
      * @return void
      */
-    public function testPreflightAcceptsAnEmptyLegacyErrorList(): void
+    public function testPreflightAcceptsAnEmptyErrorList(): void
     {
         $wire = self::object([
             'allowed' => true,
@@ -131,7 +189,7 @@ final class TypedExchangePlatformDtosTest extends TestCase
             'snapshot' => self::snapshot(),
         ]);
 
-        self::assertSame([], Preflight::fromPayload($wire, self::metadata())->validationErrors);
+        self::assertSame([], Model\ExchangeOrderPreflight::decode($wire)->validationErrors);
     }
 
     /**
@@ -159,13 +217,13 @@ final class TypedExchangePlatformDtosTest extends TestCase
             'future_contract_data' => ['version' => 2],
         ]);
 
-        $capabilities = RouteCapabilities::fromPayload($wire, self::metadata());
+        $capabilities = Model\RouteCapabilities::decode($wire);
 
         self::assertTrue($capabilities->actions['future_action']->available);
         self::assertNull($capabilities->actions['future_action']->authorized);
         self::assertSame(['future:write', 'future:admin'], $capabilities->actions['future_action']->requiredScopesAny);
         self::assertSame('/future/{id}', $capabilities->endpoints['future_endpoint']);
-        self::assertSame($wire, $capabilities->wire);
+        self::assertSame($wire, $capabilities->raw);
     }
 
     /**
@@ -191,7 +249,7 @@ final class TypedExchangePlatformDtosTest extends TestCase
             'time' => '2026-12-05T12:00:00Z',
         ]);
 
-        $health = ClientApiHealth::fromPayload($wire, self::metadata());
+        $health = Model\ClientApiHealth::decode($wire);
 
         self::assertNotNull($health->quota);
         self::assertSame(98, $health->quota->day->remaining);
@@ -206,10 +264,10 @@ final class TypedExchangePlatformDtosTest extends TestCase
      */
     public function testQuoteAndOrderPayloadsPreserveTypedValues(): void
     {
-        $quote = new QuoteRequest('100.50', routeId: 15, typeRate: 0, checkboxAgreements: [], cardVerificationRequired: false);
-        $order = new CreateOrderRequest($quote, fieldsIn: [], outcomeAmount: '99.75');
+        $quote = new Input\Quote('100.50', route: Input\Route::id(15), typeRate: 0, checkboxAgreements: [], cardVerificationRequired: false);
+        $order = new Input\NewOrder($quote, fieldsIn: [], outcomeAmount: '99.75');
 
-        $payload = $order->toPayload();
+        $payload = $order->fields();
 
         self::assertSame(0, $payload['type_rate'] ?? null);
         self::assertFalse($payload['card_verification_required'] ?? null);
@@ -259,19 +317,10 @@ final class TypedExchangePlatformDtosTest extends TestCase
             'version' => 'route-snapshot-v1',
             'route_id' => 15,
             'hash' => 'synthetic-hash',
-            'expiry_signature' => 'synthetic-signature',
+            'expiry_signature' => str_repeat('f', 64),
             'generated_at' => '2026-12-05T12:00:00Z',
             'expires_at' => '2026-12-05T12:05:00Z',
         ];
     }
 
-    /**
-     * Supplies neutral HTTP metadata for decoding synthetic results.
-     *
-     * @return ResponseMetadata
-     */
-    private static function metadata(): ResponseMetadata
-    {
-        return new ResponseMetadata(200, []);
-    }
 }

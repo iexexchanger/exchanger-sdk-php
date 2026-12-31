@@ -6,23 +6,25 @@ namespace IEXExchanger\Sdk\Tests\Contract;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
-use GuzzleHttp\Psr7\HttpFactory;
 use GuzzleHttp\Psr7\Response;
-use IEXExchanger\Sdk\Api\RequestOptions;
-use IEXExchanger\Sdk\Api\Webhooks\CreateRequest;
-use IEXExchanger\Sdk\Api\Webhooks\WebhooksClient;
-use IEXExchanger\Sdk\Config;
+use IEXExchanger\Sdk\Configuration;
 use IEXExchanger\Sdk\Credentials;
-use IEXExchanger\Sdk\Internal\Http\Executor;
+use IEXExchanger\Sdk\Exchanger;
+use IEXExchanger\Sdk\Input;
+use IEXExchanger\Sdk\Model;
+use IEXExchanger\Sdk\Options;
+use IEXExchanger\Sdk\Resources\Subscriptions;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Exercises the typed webhook API at the PSR-18 boundary.
+ * Checks the signed requests that manage webhook destinations through Guzzle.
+ * The fixtures also distinguish the one-time provisioning response from the
+ * endpoint data that may be shown to an operator later.
  */
 final class WebhookClientTest extends TestCase
 {
     /**
-     * An encrypted server creation receipt must expose the one-time signing
+     * The response to a new subscription must expose the one-time signing
      * secret to the caller and keep it out of model diagnostics.
      */
     public function testCreateReturnsItsSigningSecretWithTheSubscription(): void
@@ -41,14 +43,22 @@ final class WebhookClientTest extends TestCase
         ]))]);
         $service = $this->service($handler);
 
-        $response = $service->create(
-            new CreateRequest('Notifier', 'https://example.test/webhook', ['api.test']),
-            new RequestOptions(idempotencyKey: 'create-webhook-fixture'),
+        $response = $service->subscribe(
+            new Input\Subscription('Notifier', 'https://example.test/webhook', ['api.test']),
+            new Options(idempotencyKey: 'create-webhook-fixture'),
         );
 
-        self::assertSame('one-time-fixture-secret', $response->result->endpoint->secret());
-        self::assertArrayNotHasKey('secret', $response->result->endpoint->__debugInfo());
-        self::assertSame('v2', $response->result->endpoint->payloadVersion);
+        self::assertInstanceOf(Model\WebhookEndpoint::class, $response->data);
+        self::assertSame(['api.test'], $response->data->events);
+        self::assertSame('Notifier', $response->data->name);
+        self::assertSame('one-time-fixture-secret', $response->data->secret());
+        self::assertFalse(property_exists($response->data->raw, 'secret'));
+        self::assertStringNotContainsString('one-time-fixture-secret', var_export($response->data, true));
+        self::assertStringNotContainsString('one-time-fixture-secret', print_r($response, true));
+        self::assertStringNotContainsString('one-time-fixture-secret', var_export($response, true));
+        self::assertStringContainsString('one-time-fixture-secret', $response->raw());
+        self::assertStringNotContainsString('one-time-fixture-secret', json_encode($response, JSON_THROW_ON_ERROR));
+        self::assertSame('v2', $response->data->payloadVersion);
         $request = $handler->getLastRequest();
         self::assertNotNull($request);
         self::assertSame('POST', $request->getMethod());
@@ -76,8 +86,8 @@ final class WebhookClientTest extends TestCase
 
         $response = $service->test();
 
-        self::assertSame('api.test', $response->result->event->type);
-        self::assertSame([], $response->result->deliveries);
+        self::assertSame('api.test', $response->data->event->type);
+        self::assertSame([], $response->data->deliveries);
         $request = $handler->getLastRequest();
         self::assertNotNull($request);
         self::assertSame('/api/v3/private/webhooks/test', $request->getUri()->getPath());
@@ -85,18 +95,37 @@ final class WebhookClientTest extends TestCase
     }
 
     /**
-     * Configures a single synthetic installation with the test's PSR-18 transport.
+     * Configures a single synthetic installation with the test's Guzzle handler.
      *
      * @param MockHandler $handler
-     * @return WebhooksClient
+     * @return Subscriptions
      */
-    private function service(MockHandler $handler): WebhooksClient
+    private function service(MockHandler $handler): Subscriptions
     {
-        return new WebhooksClient(new Executor(
-            new Config('https://exchanger.example', new Credentials('1|synthetic-token', 'synthetic-request-key')),
-            new Client(['handler' => $handler]),
-            new HttpFactory(),
-        ));
+        return new Exchanger(new Configuration(
+            'https://exchanger.example',
+            new Credentials('1|synthetic-token', 'synthetic-request-key'),
+            http: new Client(['handler' => $handler]),
+        ))->subscriptions;
+    }
+
+    /**
+     * Verifies an incoming delivery through the common client without an API key.
+     * A different secret or a modified body must invalidate the same captured event.
+     */
+    public function testClientProvidesAnOfflineVerifierBoundOnlyToTheDestination(): void
+    {
+        $contents = file_get_contents(__DIR__.'/../Fixtures/Webhooks/delivery-v2.json');
+        self::assertIsString($contents);
+        /** @var array{secret: string, headers: array<string, string>, body: string, now: int} $sample */
+        $sample = json_decode($contents, true, flags: JSON_THROW_ON_ERROR);
+        $api = new Exchanger(new Configuration('https://example.test', http: new Client(['handler' => new MockHandler()])));
+        $verifier = $api->notifications->verifier($sample['secret']);
+        $event = $verifier->verify($sample['headers'], $sample['body'], $sample['now']);
+        self::assertNotNull($event);
+        self::assertSame($sample['headers']['X-Webhook-Event-Id'], $event->id);
+        self::assertNull($verifier->verify($sample['headers'], $sample['body'].' ', $sample['now']));
+        self::assertNull($api->notifications->verifier('unrelated')->verify($sample['headers'], $sample['body'], $sample['now']));
     }
 
     /**

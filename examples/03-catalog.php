@@ -2,23 +2,28 @@
 
 declare(strict_types=1);
 
-use IEXExchanger\Sdk\Api\Exchange\ExchangeRoute;
-use IEXExchanger\Sdk\Api\Exchange\PaymentSystem;
-use IEXExchanger\Sdk\Examples\ExampleEnvironment;
+use IEXExchanger\Sdk\Examples\Console;
+use IEXExchanger\Sdk\Exchanger;
+use IEXExchanger\Sdk\Page;
 
-require_once __DIR__.'/ExampleEnvironment.php';
+require __DIR__.'/Console.php';
 
-$exchange = ExampleEnvironment::client(true)->exchange();
-$systems = $exchange->paymentSystems(['per_page' => 10]);
-$routes = $exchange->routes(['per_page' => 10]);
+/**
+ * Read one page each of payment systems and routes with the same page size.
+ * Choose an enabled route ID for the quote and form commands. A payment
+ * system ID refers to a single side of an exchange.
+ */
+Console::run(static function (Exchanger $client): array {
+    $page = new Page(perPage: 10);
+    $systems = [];
+    foreach ($client->catalog->paymentSystems($page)->data as $system) {
+        $systems[] = ['id' => $system->id, 'name' => $system->name];
+    }
 
-ExampleEnvironment::output([
-    'payment_systems' => array_map(
-        static fn (PaymentSystem $system): array => ['id' => $system->id, 'name' => $system->name],
-        $systems->result,
-    ),
-    'routes' => array_map(
-        static fn (ExchangeRoute $route): array => ['id' => $route->id, 'name' => $route->name, 'enabled' => $route->enabled],
-        $routes->result,
-    ),
-]);
+    $routes = [];
+    foreach ($client->catalog->routes($page)->data as $route) {
+        $routes[] = ['id' => $route->id, 'name' => $route->name, 'enabled' => $route->isEnabled];
+    }
+
+    return ['payment_systems' => $systems, 'routes' => $routes];
+});

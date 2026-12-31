@@ -11,5 +11,11 @@
         <testsuite name="live">
             <file>tests/Integration/PlatformPingTest.php</file>
         </testsuite>
+        <testsuite name="sandbox">
+            <file>tests/Integration/SandboxScenarioTest.php</file>
+        </testsuite>
+        <testsuite name="sandbox-extra">
+            <file>tests/Integration/SandboxAdditionalOperationsTest.php</file>
+        </testsuite>
     </testsuites>
 </phpunit>

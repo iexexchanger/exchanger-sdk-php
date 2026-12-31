@@ -1,5 +1,7 @@
 parameters:
     level: max
+    # Concurrent checkouts may resolve different PHPStan versions without a lockfile.
+    tmpDir: .phpstan.cache
     paths:
         - src
         - tests

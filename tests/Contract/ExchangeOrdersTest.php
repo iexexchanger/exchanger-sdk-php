@@ -8,22 +8,20 @@ use GuzzleHttp\Client as HttpClient;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
-use GuzzleHttp\Psr7\HttpFactory;
 use GuzzleHttp\Psr7\Response as HttpResponse;
-use IEXExchanger\Sdk\Api\Exchange\CreateOrderRequest;
-use IEXExchanger\Sdk\Api\Exchange\ExchangeClient;
-use IEXExchanger\Sdk\Api\Exchange\OrdersClient;
-use IEXExchanger\Sdk\Api\Exchange\QuoteRequest;
-use IEXExchanger\Sdk\Api\Exception\ProtocolException;
-use IEXExchanger\Sdk\Config;
+use IEXExchanger\Sdk\Configuration;
 use IEXExchanger\Sdk\Credentials;
-use IEXExchanger\Sdk\Internal\Http\Executor;
+use IEXExchanger\Sdk\Exchanger;
+use IEXExchanger\Sdk\Exception\ProtocolException;
+use IEXExchanger\Sdk\Input\NewOrder;
+use IEXExchanger\Sdk\Input\Quote;
+use IEXExchanger\Sdk\Input\Route;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use stdClass;
 
 /**
- * Verifies exchange money, snapshot forwarding and durable order creation at the PSR boundary.
+ * Verifies exchange money, snapshot forwarding and durable order creation at the Guzzle boundary.
  */
 final class ExchangeOrdersTest extends TestCase
 {
@@ -36,6 +34,7 @@ final class ExchangeOrdersTest extends TestCase
             'version' => 'route-snapshot-v1',
             'route_id' => 7,
             'hash' => str_repeat('a', 64),
+            'form_revision' => str_repeat('c', 64),
             'generated_at' => '2026-12-05T14:52:10.100000Z',
             'expires_at' => '2026-12-05T15:02:10.100000Z',
             'expiry_signature' => str_repeat('f', 64),
@@ -70,26 +69,27 @@ final class ExchangeOrdersTest extends TestCase
             $this->response(201, ['order' => $order]),
             $this->response(200, ['order' => $order]),
         ], $history);
-        $price = new QuoteRequest(amount: $give, routeId: 7, checkboxAgreements: ['policy' => false]);
-        $quoted = (new ExchangeClient($executor))->quote($price)->result;
-        self::assertSame($rate, $quoted->quote->rate);
-        self::assertSame($receive, $quoted->quote->receive);
-        $copy = $quoted->snapshot->toPayload();
+        $price = new Quote(amount: $give, route: Route::id(7), checkboxAgreements: ['policy' => false]);
+        $quoted = $executor->exchange->quote($price)->data;
+        self::assertSame($rate, $quoted->quote->rate->value);
+        self::assertSame($receive, $quoted->quote->amounts->receive);
+        self::assertSame(str_repeat('c', 64), $quoted->snapshot->formRevision);
+        $copy = $quoted->snapshot->raw;
         $copy->generated_at = 'altered';
         $copy->future = null;
 
-        $input = new CreateOrderRequest(quote: $price, snapshot: $quoted->snapshot, userFields: []);
-        $bytes = $input->toJson();
-        $client = new OrdersClient($executor);
-        $created = $client->create($input, 'create-order-example');
-        $replayed = $client->create($bytes, 'create-order-example');
+        $input = new NewOrder(quote: $price, snapshot: $quoted->snapshot, userFields: []);
+        $bytes = $input->json();
+        $client = $executor->exchange;
+        $created = $client->submit($input, 'create-order-example');
+        $replayed = $client->submit($bytes, 'create-order-example');
 
-        self::assertSame(201, $created->metadata->httpStatus);
-        self::assertSame(200, $replayed->metadata->httpStatus);
-        self::assertSame($created->result->publicId, $replayed->result->publicId);
-        self::assertSame($receive, $replayed->result->receive);
-        self::assertSame('1 USD = 1.2345 USDT', $replayed->result->rate);
-        self::assertSame('future_status', $replayed->result->status->key);
+        self::assertSame(201, $created->meta->httpStatus);
+        self::assertSame(200, $replayed->meta->httpStatus);
+        self::assertSame($created->data->publicId, $replayed->data->publicId);
+        self::assertSame($receive, $replayed->data->amounts->receive);
+        self::assertSame('1 USD = 1.2345 USDT', $replayed->data->amounts->rate);
+        self::assertSame('future_status', $replayed->data->status->key);
         self::assertSame($bytes, (string) $history[1]->getBody());
         self::assertSame($bytes, (string) $history[2]->getBody());
         self::assertSame('create-order-example', $history[1]->getHeaderLine('Idempotency-Key'));
@@ -119,20 +119,20 @@ final class ExchangeOrdersTest extends TestCase
             'details' => null,
         ];
         $history = [];
-        $client = new OrdersClient($this->executor([
+        $client = $this->executor([
             $this->response(200, ['payment_instructions' => $instructions]),
             $this->response(200, ['payment_instructions' => array_replace($instructions, [
                 'details' => (object) ['checkout_url' => 123],
             ])]),
-        ], $history));
+        ], $history)->payments;
 
-        $prepared = $client->preparePaymentInstructions('sample-order');
-        self::assertNull($prepared->result->details);
+        $prepared = $client->prepare('sample-order');
+        self::assertNull($prepared->data->details);
         self::assertSame('', (string) $history[0]->getBody());
         self::assertSame('POST', $history[0]->getMethod());
 
         $this->expectException(ProtocolException::class);
-        $client->paymentInstructions('sample-order');
+        $client->instructions('sample-order');
     }
 
     /**
@@ -140,9 +140,9 @@ final class ExchangeOrdersTest extends TestCase
      *
      * @param list<HttpResponse> $responses
      * @param list<RequestInterface> $history
-     * @return Executor
+     * @return Exchanger
      */
-    private function executor(array $responses, array &$history): Executor
+    private function executor(array $responses, array &$history): Exchanger
     {
         $handler = HandlerStack::create(new MockHandler($responses));
         $handler->push(Middleware::mapRequest(static function (RequestInterface $request) use (&$history): RequestInterface {
@@ -150,14 +150,11 @@ final class ExchangeOrdersTest extends TestCase
 
             return $request;
         }));
-        $factory = new HttpFactory();
-
-        return new Executor(
-            new Config('https://exchanger.example', new Credentials('7|synthetic-token', 'synthetic-secret')),
-            new HttpClient(['handler' => $handler]),
-            $factory,
-            $factory,
-        );
+        return new Exchanger(new Configuration(
+            'https://exchanger.example',
+            new Credentials('7|synthetic-token', 'synthetic-secret'),
+            http: new HttpClient(['handler' => $handler]),
+        ));
     }
 
     /**

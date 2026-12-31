@@ -4,17 +4,8 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Tests\Contract;
 
-use IEXExchanger\Sdk\Api\Account\AccountBalance;
-use IEXExchanger\Sdk\Api\Account\ClientProfile;
-use IEXExchanger\Sdk\Api\Account\Review;
-use IEXExchanger\Sdk\Api\Exception\ProtocolException;
-use IEXExchanger\Sdk\Api\Partner\PartnerExchange;
-use IEXExchanger\Sdk\Api\Partner\PartnerIdentity;
-use IEXExchanger\Sdk\Api\Partner\PartnerProfile;
-use IEXExchanger\Sdk\Api\Partner\PartnerProgram;
-use IEXExchanger\Sdk\Api\Partner\PartnerReferral;
-use IEXExchanger\Sdk\Api\ResponseMetadata;
-use IEXExchanger\Sdk\Api\Verification\UploadIntent;
+use IEXExchanger\Sdk\Exception\ProtocolException;
+use IEXExchanger\Sdk\Model;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
@@ -24,13 +15,35 @@ use stdClass;
 final class TypedAccountPartnerVerificationTest extends TestCase
 {
     /**
+     * A field without constraints may carry an empty JSON list. Keep that value
+     * in the original field while presenting the same typed optional limits.
+     *
+     * @return void
+     */
+    public function testIdentityFieldAcceptsAnEmptyValidationList(): void
+    {
+        $field = self::object([
+            'key' => 'country', 'type' => 'select', 'label' => 'Country',
+            'placeholder' => null, 'help_text' => null, 'required' => false,
+            'sort' => 1, 'options' => [], 'validation' => [],
+        ]);
+        $decoded = Model\IdentityVerificationField::decode($field);
+        self::assertSame([], $decoded->raw->validation);
+        self::assertNull($decoded->validation->max);
+
+        $field->validation = ['unrecognized'];
+        $this->expectException(ProtocolException::class);
+        Model\IdentityVerificationField::decode($field);
+    }
+
+    /**
      * Confirms that a scoped profile exposes typed counters and exact balance strings.
      *
      * @return void
      */
     public function testClientProfileDecodesNestedValues(): void
     {
-        $profile = ClientProfile::fromPayload(self::object([
+        $profile = Model\Client::decode(self::object([
             'id' => 17,
             'name' => 'Example',
             'email' => 'example@example.test',
@@ -51,7 +64,7 @@ final class TypedAccountPartnerVerificationTest extends TestCase
                 'last_used_at' => null,
                 'expires_at' => null,
             ],
-        ]), self::metadata());
+        ]));
 
         self::assertNotNull($profile->balance);
         self::assertSame('123.000000000000000001', $profile->balance->available);
@@ -68,7 +81,7 @@ final class TypedAccountPartnerVerificationTest extends TestCase
      */
     public function testReviewSeparatesOwnerOrderFromPublicTimestamps(): void
     {
-        $review = Review::fromPayload(self::object([
+        $review = Model\Review::decode(self::object([
             'id' => 42,
             'status' => ['id' => 1, 'name' => 'published', 'is_published' => true],
             'name' => 'Example',
@@ -81,7 +94,7 @@ final class TypedAccountPartnerVerificationTest extends TestCase
                 'amounts' => ['give' => '5.100000000000000001', 'receive' => '10.25'],
             ],
             'timestamps' => ['created_at' => '2026-12-05T00:00:00Z', 'updated_at' => null],
-        ]), self::metadata());
+        ]));
 
         self::assertNotNull($review->order);
         self::assertSame('5.100000000000000001', $review->order->amounts->give);
@@ -96,7 +109,7 @@ final class TypedAccountPartnerVerificationTest extends TestCase
      */
     public function testPartnerProfileDecodesStatistics(): void
     {
-        $profile = PartnerProfile::fromPayload(self::object([
+        $profile = Model\PartnerAccount::decode(self::object([
             'partner' => ['id' => 2, 'name' => 'Partner', 'email' => 'partner@example.test', 'method' => 1, 'personal_percent' => 12.5, 'max_percent' => 20],
             'referral_link' => ['id' => null, 'code' => null, 'url' => null, 'created_at' => null],
             'program' => null,
@@ -124,7 +137,7 @@ final class TypedAccountPartnerVerificationTest extends TestCase
                     'total_earned' => '30.01', 'total_withdrawn' => '2.50',
                 ],
             ],
-        ]), self::metadata());
+        ]));
 
         self::assertSame(1, $profile->statistics->referrals->activeLast30Days);
         self::assertSame('0.000000000000000001', $profile->statistics->exchanges->byCurrency[0]->bonusSum);
@@ -148,9 +161,8 @@ final class TypedAccountPartnerVerificationTest extends TestCase
         self::assertInstanceOf(stdClass::class, $payload);
 
         $this->expectException(ProtocolException::class);
-        $this->expectExceptionMessage('The API result has an invalid percent field.');
 
-        PartnerProgram::fromPayload($payload, self::metadata());
+        Model\PartnerProgram::decode($payload);
     }
 
     /**
@@ -169,9 +181,8 @@ final class TypedAccountPartnerVerificationTest extends TestCase
         self::assertInstanceOf(stdClass::class, $payload);
 
         $this->expectException(ProtocolException::class);
-        $this->expectExceptionMessage('The API result has an invalid personal_percent field.');
 
-        PartnerIdentity::fromPayload($payload, self::metadata());
+        Model\PartnerProfile::decode($payload);
     }
 
     /**
@@ -181,13 +192,13 @@ final class TypedAccountPartnerVerificationTest extends TestCase
      */
     public function testPartnerReferralAndExchangeDecodeNestedRecords(): void
     {
-        $referral = PartnerReferral::fromPayload(self::object([
+        $referral = Model\PartnerReferral::decode(self::object([
             'id' => 9,
             'client' => ['id' => 10, 'name' => 'Referred', 'email' => 'referred@example.test', 'created_at' => null],
             'orders' => ['total' => 3, 'completed' => 2, 'last_completed_at' => null],
             'created_at' => null,
-        ]), self::metadata());
-        $exchange = PartnerExchange::fromPayload(self::object([
+        ]));
+        $exchange = Model\PartnerExchange::decode(self::object([
             'id' => 12,
             'status' => 'confirmed',
             'is_reversal' => false,
@@ -199,7 +210,7 @@ final class TypedAccountPartnerVerificationTest extends TestCase
             'confirmed_at' => null,
             'reversed_at' => null,
             'created_at' => null,
-        ]), self::metadata());
+        ]));
 
         self::assertSame(2, $referral->orders->completed);
         self::assertSame('referred@example.test', $referral->client?->email);
@@ -214,7 +225,7 @@ final class TypedAccountPartnerVerificationTest extends TestCase
      */
     public function testUploadIntentDecodesNullableFileMetadata(): void
     {
-        $intent = UploadIntent::fromPayload(self::object([
+        $intent = Model\UploadIntent::decode(self::object([
             'id' => 15,
             'uuid' => 'synthetic-intent',
             'purpose' => 'identity_verification',
@@ -228,7 +239,7 @@ final class TypedAccountPartnerVerificationTest extends TestCase
             'expires_at' => null,
             'committed_at' => null,
             'consumed_at' => null,
-        ]), self::metadata());
+        ]));
 
         self::assertNull($intent->file->size);
         self::assertSame(['pdf'], $intent->allowedExtensions);
@@ -243,11 +254,11 @@ final class TypedAccountPartnerVerificationTest extends TestCase
     {
         $this->expectException(ProtocolException::class);
 
-        AccountBalance::fromPayload(self::object([
+        Model\PartnerBalance::decode(self::object([
             'available' => 1.25,
             'hold' => '0',
             'currency' => 'USDT',
-        ]), self::metadata());
+        ]));
     }
 
     /**
@@ -262,15 +273,5 @@ final class TypedAccountPartnerVerificationTest extends TestCase
         self::assertInstanceOf(stdClass::class, $decoded);
 
         return $decoded;
-    }
-
-    /**
-     * Supplies response context for protocol errors in these synthetic vectors.
-     *
-     * @return ResponseMetadata
-     */
-    private static function metadata(): ResponseMetadata
-    {
-        return new ResponseMetadata(200, []);
     }
 }

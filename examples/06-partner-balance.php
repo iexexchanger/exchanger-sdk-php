@@ -2,15 +2,24 @@
 
 declare(strict_types=1);
 
-use IEXExchanger\Sdk\Examples\ExampleEnvironment;
+use IEXExchanger\Sdk\Examples\Console;
+use IEXExchanger\Sdk\Exchanger;
 
-require_once __DIR__.'/ExampleEnvironment.php';
+require __DIR__.'/Console.php';
 
-$response = ExampleEnvironment::client(true)->partner()->statistics();
+/**
+ * Read partner statistics with a token that has the statistics scope.
+ * Both balances share the reported currency. The payout total counts
+ * requests and should never be treated as an amount.
+ */
+Console::run(static function (Exchanger $client): array {
+    $report = $client->partners->statistics()->data;
+    $balance = $report->balance;
 
-ExampleEnvironment::output([
-    'available' => $response->result->balance->available,
-    'hold' => $response->result->balance->hold,
-    'currency' => $response->result->balance->currency,
-    'payouts' => $response->result->statistics->payouts->total,
-]);
+    return [
+        'currency' => $balance->currency,
+        'available' => $balance->available,
+        'hold' => $balance->hold,
+        'payouts' => $report->statistics->payouts->total,
+    ];
+});

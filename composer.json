@@ -2,14 +2,12 @@
     "name": "iexexchanger/exchanger-sdk-php",
     "description": "PHP client for the iEXExchanger Public API.",
     "type": "library",
-    "license": "proprietary",
+    "license": "MIT",
     "require": {
         "php": "^8.5",
         "ext-curl": "*",
-        "guzzlehttp/guzzle": "^7.10",
-        "guzzlehttp/psr7": "^2.0",
-        "psr/http-client": "^1.0",
-        "psr/http-factory": "^1.1",
+        "guzzlehttp/guzzle": "^8.9.1",
+        "guzzlehttp/psr7": "^3.8",
         "psr/http-message": "^2.0"
     },
     "require-dev": {
@@ -25,7 +23,25 @@
     "scripts": {
         "test": "@php vendor/bin/phpunit --testsuite unit",
         "test:live": "@php vendor/bin/phpunit --testsuite live --fail-on-skipped",
+        "test:sandbox": "@php vendor/bin/phpunit --testsuite sandbox --fail-on-skipped",
+        "test:sandbox:extra": "@php vendor/bin/phpunit --testsuite sandbox-extra --fail-on-skipped",
         "analyse": "@php vendor/bin/phpstan analyse --no-progress",
         "lint": "@php vendor/bin/pint --test"
+    },
+    "archive": {
+        "exclude": [
+            "/*",
+            "/.*",
+            "!/composer.json",
+            "!/LICENSE",
+            "!/README.md",
+            "!/CHANGELOG.md",
+            "!/src/*.php",
+            "!/src/**/*.php",
+            "!/examples/*.php",
+            "!/examples/*.md",
+            "!/docs/*.md",
+            "**/.*"
+        ]
     }
 }

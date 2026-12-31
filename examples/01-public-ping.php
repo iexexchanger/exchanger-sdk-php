@@ -2,15 +2,18 @@
 
 declare(strict_types=1);
 
-use IEXExchanger\Sdk\Examples\ExampleEnvironment;
+use IEXExchanger\Sdk\Examples\Console;
+use IEXExchanger\Sdk\Exchanger;
 
-require_once __DIR__.'/ExampleEnvironment.php';
+require __DIR__.'/Console.php';
 
-$response = ExampleEnvironment::client(false)->platform()->ping();
+/**
+ * Probe the installation configured in IEX_SDK_ORIGIN with the public client.
+ * The server name helps confirm the destination before loading credentials.
+ * A successful check establishes reachability only.
+ */
+Console::run(static function (Exchanger $client): array {
+    $ping = $client->system->check();
 
-ExampleEnvironment::output([
-    'status' => $response->result->status,
-    'site_name' => $response->result->siteName,
-    'time' => $response->result->time,
-    'request_id' => $response->metadata->requestId,
-]);
+    return ['site' => $ping->data->siteName, 'status' => $ping->data->status];
+}, signed: false);

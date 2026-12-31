@@ -2,45 +2,51 @@
 
 declare(strict_types=1);
 
-use IEXExchanger\Sdk\Api\Webhooks\Verifier;
-use IEXExchanger\Sdk\Examples\ExampleEnvironment;
+use IEXExchanger\Sdk\Webhooks\Verifier;
 
-require_once __DIR__.'/ExampleEnvironment.php';
+require dirname(__DIR__).'/vendor/autoload.php';
 
-if (PHP_SAPI !== 'cli-server') {
-    throw new RuntimeException('Run this example with the PHP built-in web server.');
+/**
+ * Serve POST /webhook with the subscription secret alone. A successful response
+ * acknowledges an authenticated event without performing any business action.
+ * Reject other routes and methods before reading the notification body.
+ */
+if (($_SERVER['REQUEST_URI'] ?? '') !== '/webhook') {
+    http_response_code(404);
+    exit;
 }
-
-if (($_SERVER['REQUEST_METHOD'] ?? null) !== 'POST') {
-    http_response_code(405);
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST');
-
-    return;
+    http_response_code(405);
+    exit;
 }
 
+$secret = getenv('IEX_SDK_WEBHOOK_SECRET');
+if ($secret === false || trim($secret) === '' || !function_exists('getallheaders')) {
+    http_response_code(503);
+    exit;
+}
+
+$limit = Verifier::DEFAULT_MAX_BODY_BYTES;
 $headers = getallheaders();
-if (!is_array($headers) || count($headers) > Verifier::DEFAULT_MAX_HEADER_FIELDS) {
-    http_response_code(431);
-
-    return;
+$bytes = file_get_contents('php://input', length: $limit + 1);
+if ($bytes === false) {
+    http_response_code(400);
+    exit;
 }
-
-$maximumBodyBytes = Verifier::DEFAULT_MAX_BODY_BYTES;
-$body = file_get_contents('php://input', false, null, 0, $maximumBodyBytes + 1);
-if ($body === false || strlen($body) > $maximumBodyBytes) {
+if (strlen($bytes) > $limit) {
     http_response_code(413);
-
-    return;
+    exit;
 }
 
-$notification = (new Verifier(ExampleEnvironment::secret('IEX_SDK_WEBHOOK_SECRET')))
-    ->verify($headers, $body);
-if ($notification === null) {
+// Authenticate the original request before inspecting any of its fields.
+$verifier = new Verifier($secret);
+$event = $verifier->verify($headers, $bytes);
+if ($event === null) {
     http_response_code(401);
-
-    return;
+    exit;
 }
 
-// Persist the authenticated event ID with a unique constraint before processing it.
+// A production handler must durably deduplicate event IDs before applying changes.
 header('Content-Type: application/json');
-ExampleEnvironment::output(['event_id' => $notification->id, 'type' => $notification->type]);
+echo json_encode(['id' => $event->id, 'type' => $event->type], JSON_THROW_ON_ERROR);

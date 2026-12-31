@@ -10,18 +10,37 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Reject tracked local files
+        run: |
+          git ls-files --cached --ignored --exclude-per-directory=.gitignore > "$RUNNER_TEMP/ignored-files"
+          if test -s "$RUNNER_TEMP/ignored-files"; then
+            cat "$RUNNER_TEMP/ignored-files"
+            exit 1
+          fi
       - uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122
         with:
           php-version: '8.5'
           extensions: curl, dom, mbstring
           coverage: none
           tools: composer:2.11.3@sha256:04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec
-      - run: composer install --no-interaction --prefer-dist
       - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer audit --locked
+      - run: composer dump-autoload --optimize --strict-psr
       - run: composer test
       - run: composer analyse
       - run: composer lint
+      - name: Check the distribution archive
+        run: |
+          composer archive --format=zip --dir="$RUNNER_TEMP" --file=exchanger
+          unzip -Z1 "$RUNNER_TEMP/exchanger.zip" > "$RUNNER_TEMP/package-files"
+          grep -Fxq 'src/Exchanger.php' "$RUNNER_TEMP/package-files"
+          unzip -p "$RUNNER_TEMP/exchanger.zip" LICENSE | cmp LICENSE -
+          if grep -Ev '^(composer\.json|LICENSE|README\.md|CHANGELOG\.md|src/.*\.php|examples/.*\.(md|php)|docs/.*\.md)$' "$RUNNER_TEMP/package-files"; then
+            exit 1
+          fi

@@ -4,25 +4,19 @@ declare(strict_types=1);
 
 namespace IEXExchanger\Sdk\Tests\Contract;
 
-use GuzzleHttp\Psr7\HttpFactory;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response as HttpResponse;
-use IEXExchanger\Sdk\Api\Account\ReviewCreateRequest;
-use IEXExchanger\Sdk\Api\Exception\ApiException;
-use IEXExchanger\Sdk\Api\RequestOptions;
-use IEXExchanger\Sdk\Api\Upload;
-use IEXExchanger\Sdk\Client;
-use IEXExchanger\Sdk\Config;
+use IEXExchanger\Sdk\Configuration;
 use IEXExchanger\Sdk\Credentials;
+use IEXExchanger\Sdk\Exchanger;
+use IEXExchanger\Sdk\Exception\ApiException;
+use IEXExchanger\Sdk\Input;
+use IEXExchanger\Sdk\Upload;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
-use Psr\Http\Message\ResponseInterface;
-use ReflectionClass;
 use ReflectionMethod;
-use ReflectionNamedType;
-use ReflectionParameter;
-use stdClass;
 
 /**
  * Verifies that the complete operation registry reaches the intended wire contract.
@@ -50,11 +44,13 @@ final class OperationCoverageTest extends TestCase
         $operations = self::readFixture('operations.json');
         /** @var array<string, Binding> $bindings */
         $bindings = self::readFixture('coverage.json');
-        /** @var array{operations_sha256: string} $source */
+        /** @var array{operations_sha256: string, http_operations: int} $source */
         $source = self::readFixture('source.json');
         $registryHash = hash_file('sha256', __DIR__.'/../Fixtures/Contract/operations.json');
         self::assertSame($source['operations_sha256'], $registryHash);
-        self::assertCount(79, $operations);
+        self::assertGreaterThan(0, $source['http_operations']);
+        self::assertCount($source['http_operations'], $operations);
+        self::assertCount($source['http_operations'], $bindings);
         self::assertEqualsCanonicalizing(array_keys($operations), array_keys($bindings));
     }
 
@@ -75,7 +71,7 @@ final class OperationCoverageTest extends TestCase
     }
 
     /**
-     * Captures one public method's request and verifies it at the PSR-18 boundary.
+     * Captures one public method's request and verifies it at the Guzzle handler boundary.
      *
      * @param string $operationId
      * @param Operation $operation
@@ -84,40 +80,37 @@ final class OperationCoverageTest extends TestCase
     #[DataProvider('operations')]
     public function testOperationSendsItsDeclaredHttpRequest(string $operationId, array $operation, array $binding): void
     {
-        $capture = new class () implements ClientInterface {
-            public ?RequestInterface $request = null;
-
-            /**
-             * Records the final request and returns a predictable v3 error envelope.
-             *
-             * @param RequestInterface $request
-             * @return ResponseInterface
-             */
-            public function sendRequest(RequestInterface $request): ResponseInterface
-            {
-                $this->request = $request;
-
-                return new HttpResponse(422, ['Content-Type' => 'application/json'], '{"state":1,"code":422,"message":"Contract probe","error":{"code":"sdk_contract_probe"},"meta":{"request_id":"req-1","correlation_id":"corr-1","timestamp":"2026-12-05T19:00:00Z"}}');
-            }
-        };
-        $client = new Client(new Config(
+        $probe = new HttpResponse(422, ['Content-Type' => 'application/json'], json_encode([
+            'state' => 1,
+            'code' => 422,
+            'message' => 'Contract probe',
+            'error' => ['code' => 'sdk_contract_probe'],
+            'meta' => [
+                'request_id' => 'req-1',
+                'correlation_id' => 'corr-1',
+                'timestamp' => '2026-12-05T19:00:00Z',
+            ],
+        ], JSON_THROW_ON_ERROR));
+        $capture = new MockHandler([$probe]);
+        $client = new Exchanger(new Configuration(
             origin: 'https://contract.example',
-            credentials: new Credentials(bearerToken: self::TOKEN, hmacSecret: self::SECRET),
-        ), $capture, new HttpFactory());
+            credentials: new Credentials(self::TOKEN, self::SECRET),
+            http: new Client(['handler' => $capture]),
+        ));
 
-        $serviceGetter = new ReflectionMethod($client, $binding['service']);
-        $service = $serviceGetter->invoke($client);
+        $service = $client->{$binding['service']};
         self::assertIsObject($service);
         $method = new ReflectionMethod($service, $binding['method']);
         try {
-            $method->invokeArgs($service, $this->arguments($method, $operation));
+            $method->invokeArgs($service, $this->arguments($binding, $operation));
             self::fail($operationId.' did not propagate the contract probe response.');
         } catch (ApiException $exception) {
             self::assertSame('sdk_contract_probe', $exception->errorCode, $operationId);
         }
 
-        self::assertInstanceOf(RequestInterface::class, $capture->request, $operationId);
-        $this->assertWireRequest($operationId, $operation, $capture->request);
+        $request = $capture->getLastRequest();
+        self::assertNotNull($request, $operationId);
+        $this->assertWireRequest($operationId, $operation, $request);
     }
 
     /**
@@ -137,80 +130,40 @@ final class OperationCoverageTest extends TestCase
     /**
      * Supplies path values and minimal synthetic input to the public service method.
      *
-     * @param ReflectionMethod $method
+     * @param Binding $binding
      * @param Operation $operation
      * @return list<mixed>
      */
-    private function arguments(ReflectionMethod $method, array $operation): array
+    private function arguments(array $binding, array $operation): array
     {
-        preg_match_all('/\{([^}]+)\}/', $operation['path'], $placeholders);
-        $arguments = [];
-        foreach ($method->getParameters() as $index => $parameter) {
-            if (isset($placeholders[1][$index])) {
-                $arguments[] = $operation['path_parameters'][$placeholders[1][$index]];
-                continue;
-            }
-            if ($parameter->isOptional()) {
-                break;
-            }
-            $arguments[] = $this->argumentValue($parameter);
+        $quote = new Input\Quote('10.00', Input\Route::id(101));
+        $card = new Input\Card('4111111111111111', '70df4c90-2e0c-4f51-bf22-675fb00c6210');
+        $arguments = array_values($operation['path_parameters']);
+        $input = match ($binding['service'].'.'.$binding['method']) {
+            'catalog.resolve' => Input\Route::pair('XTS', 'USD'),
+            'exchange.quote' => $quote,
+            'exchange.simulate', 'exchange.preflight', 'exchange.submit' => new Input\NewOrder($quote),
+            'orders.confirm' => 'paid',
+            'verification.requirements' => 'fixture-order',
+            'verification.submit' => new Input\Verification(card: $card),
+            'verification.submitIdentity' => new Input\Identity(['name' => 'Synthetic']),
+            'verification.submitCard' => $card,
+            'files.begin' => new Input\Intent('identity_verification'),
+            'payments.attachReceipt', 'files.commit', 'files.attachField' => new Upload('fixture.txt', 'synthetic upload', 'text/plain'),
+            'account.review' => new Input\Review('Example', 'Synthetic review', trackingId: 'fixture'),
+            'payouts.preview', 'payouts.request' => new Input\Payout(101, 'TEST-WALLET', '2.50'),
+            'subscriptions.subscribe' => new Input\Subscription('Fixture', 'https://receiver.example/hook', ['order.payment_received']),
+            'subscriptions.update' => new Input\ChangeSubscription(name: 'Revised'),
+            default => null,
+        };
+        if ($input !== null) {
+            $arguments[] = $input;
+        }
+        if ($operation['requires_key']) {
+            $arguments[] = self::KEY;
         }
 
         return $arguments;
-    }
-
-    /**
-     * Supplies one minimal synthetic input value of the declared argument type.
-     *
-     * @param ReflectionParameter $parameter
-     * @return mixed
-     */
-    private function argumentValue(ReflectionParameter $parameter): mixed
-    {
-        if ($parameter->isDefaultValueAvailable()) {
-            return $parameter->getDefaultValue();
-        }
-        $name = strtolower($parameter->getName());
-        $type = $parameter->getType();
-        if (!$type instanceof ReflectionNamedType) {
-            return $type?->allowsNull() ? null : '{}';
-        }
-
-        return match ($type->getName()) {
-            ReviewCreateRequest::class => new ReviewCreateRequest(name: 'Fixture', text: 'Synthetic review', trackingId: 'sdk-fixture'),
-            Upload::class => new Upload('fixture.txt', 'synthetic upload', 'text/plain'),
-            RequestOptions::class => new RequestOptions(),
-            stdClass::class, 'object' => new stdClass(),
-            'int' => 101,
-            'float' => 10.0,
-            'bool' => true,
-            'array' => [],
-            'string' => match (true) {
-                str_contains($name, 'key') => self::KEY,
-                str_contains($name, 'amount') => '10',
-                $name === 'type' => 'paid',
-                str_contains($name, 'url') => 'https://receiver.example/hook',
-                str_contains($name, 'purpose') => 'identity_verification',
-                str_contains($name, 'tracking') => 'sdk-fixture',
-                default => 'synthetic input',
-            },
-            default => $this->makeFixtureObject($type->getName()),
-        };
-    }
-
-    /**
-     * Builds a synthetic DTO from its constructor parameters.
-     *
-     * @param string $className
-     * @return object
-     */
-    private function makeFixtureObject(string $className): object
-    {
-        self::assertTrue(class_exists($className));
-        $class = new ReflectionClass($className);
-        $parameters = $class->getConstructor()?->getParameters() ?? [];
-
-        return $class->newInstanceArgs(array_map($this->argumentValue(...), $parameters));
     }
 
     /**

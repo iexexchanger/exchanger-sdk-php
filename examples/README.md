@@ -1,74 +1,98 @@
-# Executable examples
+# Running the PHP examples
 
-Each numbered file demonstrates one API task. Run the scripts from this
-repository's root after `composer install` with PHP 8.5 or later. The examples
-use the SDK's default Guzzle transport, read settings from environment
-variables, and print selected result fields rather than credentials.
+Use PHP 8.5 with the Composer dependencies installed. Run these scripts from
+the SDK root. Set your test installation's HTTPS origin without `/api/v3`.
+For a local HTTP sandbox only, choose a numeric loopback address and set
+`IEX_SDK_ALLOW_INSECURE_LOOPBACK=1`.
 
 ```sh
+composer install
 export IEX_SDK_ORIGIN=https://exchange.example
 php examples/01-public-ping.php
 ```
 
-For signed examples, provide `IEX_SDK_BEARER_TOKEN` and
-`IEX_SDK_HMAC_SECRET` through your local secret source. The origin is the
-installation origin; the SDK adds `/api/v3`. For a local HTTP sandbox only,
-set `IEX_SDK_ALLOW_INSECURE_LOOPBACK=1`.
+[01](01-public-ping.php) needs no credentials. [09](09-webhook-receiver.php)
+verifies notifications with a separate secret. For all other scripts, provide
+`IEX_SDK_BEARER_TOKEN` and `IEX_SDK_HMAC_SECRET` through your secret store.
+See [API permissions](../docs/api.md) for each call.
 
-| File | Task | Additional input |
+## Explore the installation
+
+| Script | Result | Additional settings |
 | --- | --- | --- |
-| `01-public-ping.php` | Check API availability without credentials | None |
-| `02-signed-ping.php` | Check Bearer and HMAC v2 credentials | Signed credentials |
-| `03-catalog.php` | Read one page of payment systems and routes | Signed credentials |
-| `04-quote.php` | Quote an exact give amount | `IEX_SDK_ROUTE_ID`, `IEX_SDK_AMOUNT` |
-| `05-order-status.php` | Read an order's state and exact amounts | `IEX_SDK_ORDER_ID` |
-| `06-partner-balance.php` | Read partner balance and payout count | Partner scope |
-| `07-preflight.php` | Inspect route requirements without creating an order | Route ID, amount; optional requisites |
-| `08-create-order.php` | Send a prepared order with a durable idempotency key | Prepared JSON file and explicit write switch |
-| `09-webhook-receiver.php` | Verify incoming v2 notifications with a bounded body read | Separate webhook secret |
+| [02-signed-ping.php](02-signed-ping.php) | Authentication status and request ID | None |
+| [03-catalog.php](03-catalog.php) | A page of payment systems and exchange routes | None |
+| [04-quote.php](04-quote.php) | Exact amounts and rate | `IEX_SDK_ROUTE_ID`, `IEX_SDK_AMOUNT` |
+| [05-order-status.php](05-order-status.php) | Current state and amounts | `IEX_SDK_ORDER_ID` |
+| [06-partner-balance.php](06-partner-balance.php) | Available and held balance, payout count | Partner statistics scope |
+| [07-preflight.php](07-preflight.php) | Eligibility, missing fields and validation codes | Quote settings and optional accounts |
+| [10-order-pages.php](10-order-pages.php) | Paid and completed order counts | None |
+| [11-route-form.php](11-route-form.php) | Direction field options and conditional requirements | Route ID and optional selection |
 
-For example, inspect a quote and preflight the same route:
+Choose an enabled route from the catalog and replace `123` below. Pass the
+give amount as a positive decimal string to preserve every digit.
 
 ```sh
+php examples/02-signed-ping.php
+php examples/03-catalog.php
 export IEX_SDK_ROUTE_ID=123
 export IEX_SDK_AMOUNT=10.50
 php examples/04-quote.php
 php examples/07-preflight.php
 ```
 
-`IEX_SDK_AMOUNT` must be a decimal string. `07-preflight.php` also accepts
-`IEX_SDK_FROM_REQUISITE` and `IEX_SDK_TO_REQUISITE`. Route contracts may require
-other fields; inspect the missing fields and published capabilities before
-adapting an order form. Obtain a fresh quote when its snapshot expires.
+Example 07 gets its own fresh quote, attaches the snapshot to a draft and
+runs preflight. Set `IEX_SDK_INCOME_ACCOUNT` and `IEX_SDK_OUTCOME_ACCOUNT`
+when the route needs payment details. A successful HTTP response can still
+identify missing fields. Inspect `can_create_order` before continuing.
 
-## Creating an order
+Example 11 evaluates a selection within `direction_fields` locally. Replace
+the sample key and option with a pair from your route. Keep option values
+as strings, including leading zeros.
 
-`08-create-order.php` takes an already prepared body. In your application,
-build a `CreateOrderRequest`, call `orders()->preflight()`, then save the exact
-bytes from `CreateOrderRequest::toJson()` together with a new idempotency key
-before the first create attempt. Set `IEX_SDK_ORDER_BODY_FILE` to that saved
-file and `IEX_SDK_IDEMPOTENCY_KEY` to the paired key. Sending requires an
-explicit switch:
+```sh
+IEX_SDK_FIELD_KEY=bank IEX_SDK_FIELD_VALUE=007 php examples/11-route-form.php
+```
+
+## Create an order
+
+**Only [08-create-order.php](08-create-order.php) creates an order.** Complete
+the draft in your application. Run preflight again after changes. Once
+`$review->allowed` and `$review->canCreateOrder` are both true, build
+`Input\NewOrder` with the reviewed inputs and `snapshot: $review->snapshot`.
+Save the exact bytes returned by `$order->json()` privately alongside a new
+idempotency key before sending.
+
+Set `IEX_SDK_ORDER_BODY_FILE` to this JSON file (up to 1 MiB) and
+`IEX_SDK_IDEMPOTENCY_KEY` to its paired key. Verify the target installation
+and allow writes for this command only.
 
 ```sh
 IEX_SDK_ALLOW_WRITES=1 php examples/08-create-order.php
 ```
 
-The example reads at most 1 MiB from the prepared file. If the outcome is
-unknown after a transport failure, look up the order or retry with the same
-file bytes and key. Keep prepared files private because they can contain
-customer requisites.
+If a timeout leaves the result uncertain, look up the order when possible.
+A retry must reuse the same file bytes and key. The client signs each HTTP
+attempt separately.
 
-## Receiving webhooks
+## Resume a history scan
 
-Set `IEX_SDK_WEBHOOK_SECRET` to the separate subscription secret and run:
+Example 10 follows at most three pages of 25 orders. Exiting the loop stops
+further requests. After committing each page, privately store
+`$reply->meta->pagination->next_cursor` when `has_more` is true. Resume with
+`Page::cursor` and the same filters, page size and sort.
+
+## Receive webhooks locally
+
+Set `IEX_SDK_WEBHOOK_SECRET` to the subscription secret and start the router.
 
 ```sh
 php -S 127.0.0.1:8081 examples/09-webhook-receiver.php
 ```
 
-The router accepts POST requests, limits the raw read to 1 MiB, and verifies
-the exact bytes and signed headers. It only returns the verified event ID and
-type. A production consumer must persist the event ID with a unique constraint
-before performing business work. Terminate HTTPS at a trusted ingress and
-preserve signed headers and body bytes.
+The router accepts `POST /webhook`, reads up to 1 MiB of raw payload and
+authenticates the request before returning the event ID and type.
+For production, use HTTPS, preserve the original body, and reject duplicate
+signed headers at ingress if your server combines or drops them. Store each
+verified event ID under a unique constraint in the transaction that applies
+the event or queues it for processing.

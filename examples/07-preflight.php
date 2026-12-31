@@ -2,30 +2,48 @@
 
 declare(strict_types=1);
 
-use IEXExchanger\Sdk\Api\Exchange\CreateOrderRequest;
-use IEXExchanger\Sdk\Api\Exchange\QuoteRequest;
-use IEXExchanger\Sdk\Examples\ExampleEnvironment;
+use IEXExchanger\Sdk\Examples\Console;
+use IEXExchanger\Sdk\Exchanger;
+use IEXExchanger\Sdk\Input\NewOrder;
+use IEXExchanger\Sdk\Input\Quote;
+use IEXExchanger\Sdk\Input\Route;
 
-require_once __DIR__.'/ExampleEnvironment.php';
+require __DIR__.'/Console.php';
 
-$client = ExampleEnvironment::client(true);
-$pricing = new QuoteRequest(
-    amount: ExampleEnvironment::required('IEX_SDK_AMOUNT'),
-    routeId: ExampleEnvironment::positiveId('IEX_SDK_ROUTE_ID'),
-);
-$quote = $client->exchange()->quote($pricing)->result;
-$input = new CreateOrderRequest(
-    quote: $pricing,
-    fromRequisite: ExampleEnvironment::optional('IEX_SDK_FROM_REQUISITE'),
-    toRequisite: ExampleEnvironment::optional('IEX_SDK_TO_REQUISITE'),
-    snapshot: $quote->snapshot,
-);
-$preflight = $client->orders()->preflight($input)->result;
+/**
+ * Request a fresh quote, attach its snapshot to the draft and check eligibility.
+ * Inspect both flags and any missing field names or validation codes even on
+ * HTTP success. This command never submits the draft or saves payment details.
+ */
+Console::run(static function (Exchanger $client): array {
+    $pricing = new Quote(
+        amount: Console::required('IEX_SDK_AMOUNT'),
+        route: Route::id(Console::routeId()),
+    );
+    $preview = $client->exchange->quote($pricing);
 
-// Preflight is read-only; adapt additional fields to the route's published contract.
-ExampleEnvironment::output([
-    'allowed' => $preflight->allowed,
-    'can_create_order' => $preflight->canCreateOrder,
-    'missing_fields' => $preflight->missingFields,
-    'validation_issues' => $preflight->validationIssues,
-]);
+    // Preserve the quote inputs and carry their snapshot into the draft.
+    $draft = new NewOrder(
+        quote: $pricing,
+        incomeAccount: Console::optional('IEX_SDK_INCOME_ACCOUNT'),
+        outcomeAccount: Console::optional('IEX_SDK_OUTCOME_ACCOUNT'),
+        snapshot: $preview->data->snapshot,
+    );
+    $review = $client->exchange->preflight($draft)->data;
+
+    $missing = [];
+    foreach ($review->missingFields as $item) {
+        $missing[] = $item->field;
+    }
+    $issues = [];
+    foreach ($review->validationIssues as $issue) {
+        $issues[] = ['field' => $issue->field, 'code' => $issue->code];
+    }
+
+    return [
+        'allowed' => $review->allowed,
+        'can_create_order' => $review->canCreateOrder,
+        'missing_fields' => $missing,
+        'validation_issues' => $issues,
+    ];
+});

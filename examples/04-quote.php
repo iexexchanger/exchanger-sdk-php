@@ -2,21 +2,27 @@
 
 declare(strict_types=1);
 
-use IEXExchanger\Sdk\Api\Exchange\QuoteRequest;
-use IEXExchanger\Sdk\Examples\ExampleEnvironment;
+use IEXExchanger\Sdk\Examples\Console;
+use IEXExchanger\Sdk\Exchanger;
+use IEXExchanger\Sdk\Input\Quote;
+use IEXExchanger\Sdk\Input\Route;
 
-require_once __DIR__.'/ExampleEnvironment.php';
+require __DIR__.'/Console.php';
 
-$pricing = new QuoteRequest(
-    amount: ExampleEnvironment::required('IEX_SDK_AMOUNT'),
-    routeId: ExampleEnvironment::positiveId('IEX_SDK_ROUTE_ID'),
-);
-$response = ExampleEnvironment::client(true)->exchange()->quote($pricing);
+/**
+ * Quote the amount the customer gives on the selected route. The SDK expects
+ * a decimal string and returns both amounts and the rate as text. Keep the
+ * snapshot with the inputs when continuing to preflight in your application.
+ */
+Console::run(static function (Exchanger $client): array {
+    $routeId = Console::routeId();
+    $pricing = new Quote(amount: Console::required('IEX_SDK_AMOUNT'), route: Route::id($routeId));
+    $preview = $client->exchange->quote($pricing)->data->quote;
 
-ExampleEnvironment::output([
-    'route_id' => $response->result->quote->route->id,
-    'give' => $response->result->quote->give,
-    'receive' => $response->result->quote->receive,
-    'rate' => $response->result->quote->rate,
-    'request_id' => $response->metadata->requestId,
-]);
+    return [
+        'route' => $routeId,
+        'give' => $preview->amounts->give,
+        'receive' => $preview->amounts->receive,
+        'rate' => $preview->rate->value,
+    ];
+});

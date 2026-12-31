@@ -8,17 +8,14 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
-use GuzzleHttp\Psr7\HttpFactory;
 use GuzzleHttp\Psr7\Response as HttpResponse;
-use IEXExchanger\Sdk\Api\Account\ReviewCreateRequest;
-use IEXExchanger\Sdk\Api\Partner\PartnerClient;
-use IEXExchanger\Sdk\Api\Partner\PartnerPayoutCreateRequest;
-use IEXExchanger\Sdk\Api\Verification\IdentityVerificationCreateRequest;
-use IEXExchanger\Sdk\Api\Verification\OrderVerificationSubmission;
-use IEXExchanger\Sdk\Config;
+use IEXExchanger\Sdk\Configuration;
 use IEXExchanger\Sdk\Credentials;
-use IEXExchanger\Sdk\Internal\Http\Executor;
-use InvalidArgumentException;
+use IEXExchanger\Sdk\Exchanger;
+use IEXExchanger\Sdk\Exception\InputException;
+use IEXExchanger\Sdk\Input;
+use IEXExchanger\Sdk\Model;
+use IEXExchanger\Sdk\Resources\Payouts;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 
@@ -46,20 +43,20 @@ final class PartnerAndVerificationTest extends TestCase
             ],
             'confirmation_required' => true,
         ];
-        $client = $this->partner([
+        $client = $this->payouts([
             $this->receipt(201, $receipt + ['replayed' => false]),
             $this->receipt(200, $receipt + ['replayed' => true]),
         ], $requests);
 
-        $input = new PartnerPayoutCreateRequest(7, 'destination', '13.340000000000000001');
-        $first = $client->createPayout($input, 'payout-attempt-72');
-        $replay = $client->createPayout($input, 'payout-attempt-72');
+        $input = new Input\Payout(7, 'destination', '13.340000000000000001');
+        $first = $client->request($input, 'payout-attempt-72');
+        $replay = $client->request($input->json(), 'payout-attempt-72');
 
-        self::assertSame(201, $first->metadata->httpStatus);
-        self::assertSame(200, $replay->metadata->httpStatus);
-        self::assertSame($first->result->payout->id, $replay->result->payout->id);
-        self::assertSame('13.340000000000000001', $replay->result->payout->amount->base);
-        self::assertTrue($replay->result->replayed);
+        self::assertSame(201, $first->meta->httpStatus);
+        self::assertSame(200, $replay->meta->httpStatus);
+        self::assertSame($first->data->payout->id, $replay->data->payout->id);
+        self::assertSame('13.340000000000000001', $replay->data->payout->amount->base);
+        self::assertTrue($replay->data->replayed);
         self::assertCount(2, $requests);
         self::assertSame('payout-attempt-72', $requests[0]->getHeaderLine('Idempotency-Key'));
         self::assertSame($requests[0]->getHeaderLine('Idempotency-Key'), $requests[1]->getHeaderLine('Idempotency-Key'));
@@ -75,11 +72,42 @@ final class PartnerAndVerificationTest extends TestCase
      */
     public function testEmptyAmountCannotBecomeAnOmittedAmount(): void
     {
-        self::assertSame(['currency_id' => 7, 'wallet' => 'destination'], new PartnerPayoutCreateRequest(7, 'destination')->toPayload());
+        self::assertSame(['currency_id' => 7, 'wallet' => 'destination'], new Input\Payout(7, 'destination')->fields());
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(InputException::class);
 
-        new PartnerPayoutCreateRequest(7, 'destination', '');
+        new Input\Payout(7, 'destination', '');
+    }
+
+    /**
+     * The API accepts omission and an explicit null for a full-balance preview.
+     * Preserve the caller's spelling even when the wallet contains punctuation
+     * that resembles another object member.
+     *
+     * @return void
+     */
+    public function testFullBalancePreviewsKeepTheirOriginalBytes(): void
+    {
+        $preview = ['preview' => [
+            'amount' => ['requested' => '12.30', 'base' => '14.00', 'base_currency' => 'USDT'],
+            'currency' => ['id' => 7, 'code' => 'USD'],
+            'fees' => ['percent' => '0', 'fixed' => '1.70'],
+            'precision' => 2,
+            'confirmation_required' => false,
+            'calculated_at' => '2026-12-05T10:00:00Z',
+        ]];
+        $history = [];
+        $payouts = $this->payouts([$this->receipt(200, $preview), $this->receipt(200, $preview)], $history);
+        $bodies = [
+            '{"currency_id":7,"wallet":"address:123"}',
+            '{ "currency_id":7, "wallet":"address:123", "amount":null }',
+        ];
+        foreach ($bodies as $index => $body) {
+            $result = $payouts->preview($body);
+            self::assertSame($body, (string) $history[$index]->getBody());
+            self::assertSame('14.00', $result->data->amount->base);
+            self::assertSame('12.30', $result->data->amount->requested);
+        }
     }
 
     /**
@@ -89,9 +117,9 @@ final class PartnerAndVerificationTest extends TestCase
      */
     public function testEmptyFormMapsRemainJsonObjects(): void
     {
-        $form = new IdentityVerificationCreateRequest(fields: [], fileIntentsByField: []);
+        $form = new Input\Identity(fields: [], fileIntentsByField: []);
 
-        self::assertSame('{"fields":{},"file_intents_by_field":{}}', json_encode($form->toPayload(), JSON_THROW_ON_ERROR));
+        self::assertSame('{"fields":{},"file_intents_by_field":{}}', json_encode($form->fields(), JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -101,13 +129,13 @@ final class PartnerAndVerificationTest extends TestCase
      */
     public function testEmptySubmissionRemainsAList(): void
     {
-        $metadata = new \IEXExchanger\Sdk\Api\ResponseMetadata(200, []);
+
         $current = (object) ['key' => 'not_submitted', 'label' => '', 'is_final_approved' => false];
         $rules = (object) ['required' => false, 'current' => $current, 'create_endpoint' => '/private/verifications'];
-        $result = OrderVerificationSubmission::fromPayload((object) [
+        $result = Model\VerificationResult::decode((object) [
             'submitted' => [],
             'requirements' => (object) ['identity' => $rules, 'card' => $rules],
-        ], $metadata);
+        ]);
 
         self::assertSame([], $result->submitted);
         self::assertSame('not_submitted', $result->requirements->identity->current->key);
@@ -120,20 +148,20 @@ final class PartnerAndVerificationTest extends TestCase
      */
     public function testReviewSerializesOneOrderReference(): void
     {
-        $review = new ReviewCreateRequest('Synthetic', 'Example', orderId: 12);
+        $review = new Input\Review('Synthetic', 'Example', orderId: 12);
 
-        self::assertSame(['name' => 'Synthetic', 'text' => 'Example', 'order_id' => '12'], $review->toPayload());
+        self::assertSame(['name' => 'Synthetic', 'text' => 'Example', 'order_id' => '12'], $review->fields());
     }
 
     /**
-     * Constructs the service with a PSR-18 transport that captures each outgoing request.
+     * Constructs the service with a Guzzle handler that captures each outgoing request.
      *
      * @param list<HttpResponse> $responses
      * @param list<RequestInterface> $requests
      * @param-out list<RequestInterface> $requests
-     * @return PartnerClient
+     * @return Payouts
      */
-    private function partner(array $responses, array &$requests): PartnerClient
+    private function payouts(array $responses, array &$requests): Payouts
     {
         $handler = HandlerStack::create(new MockHandler($responses));
         $handler->push(Middleware::mapRequest(static function (RequestInterface $request) use (&$requests): RequestInterface {
@@ -142,11 +170,11 @@ final class PartnerAndVerificationTest extends TestCase
             return $request;
         }));
 
-        return new PartnerClient(new Executor(
-            new Config('https://example.test', new Credentials('1|synthetic-test-token', 'synthetic-hmac-secret')),
-            new Client(['handler' => $handler]),
-            new HttpFactory(),
-        ));
+        return new Exchanger(new Configuration(
+            'https://example.test',
+            new Credentials('1|synthetic-test-token', 'synthetic-hmac-secret'),
+            http: new Client(['handler' => $handler]),
+        ))->payouts;
     }
 
     /**
