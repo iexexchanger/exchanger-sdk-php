@@ -7,9 +7,11 @@ namespace IEXExchanger\Sdk\Tests\Integration;
 use IEXExchanger\Sdk\Configuration;
 use IEXExchanger\Sdk\Credentials;
 use IEXExchanger\Sdk\Exchanger;
+use IEXExchanger\Sdk\Exception\ApiException;
 use IEXExchanger\Sdk\Input;
 use IEXExchanger\Sdk\Options;
 use IEXExchanger\Sdk\Upload;
+use IEXExchanger\Sdk\Webhooks\Notification;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use SensitiveParameter;
@@ -66,7 +68,7 @@ final class SandboxScenarioTest extends TestCase
             'exchange' => $this->exchangeAndReceipt($client, $data, $fixtureDirectory, $run),
             'verification' => $this->identityAndCardPayment($client, $data, $fixtureDirectory, $operator),
             'payout' => $this->payout($client, $data['currencyId'], $run),
-            'webhook' => $this->webhook($client, $data, $operator, dirname($credentialsPath), $run),
+            'webhook' => $this->webhook($client, $data, $operator, $run),
         };
     }
 
@@ -131,8 +133,17 @@ final class SandboxScenarioTest extends TestCase
         $body = $request->json();
         $key = 'sdk-php-order-'.$run;
         $original = $client->exchange->submit($body, $key);
+        $changed = $request->fields();
+        $changed['outcome_account'] = 'SDK-PHP-OTHER-DESTINATION';
+        $this->assertApiRejection(
+            fn () => $client->exchange->submit(json_encode($changed, JSON_THROW_ON_ERROR), $key),
+            409,
+            'idempotency_conflict',
+        );
         $replay = $client->exchange->submit($body, $key);
         self::assertSame(201, $original->meta->httpStatus);
+        self::assertFalse($original->meta->idempotencyReplayed);
+        self::assertNotSame($original->meta->requestId, $replay->meta->requestId);
         self::assertSame($original->data->id, $replay->data->id);
         self::assertSame('12.5', $original->data->amounts->receive);
         self::assertTrue($replay->meta->idempotencyReplayed);
@@ -142,14 +153,28 @@ final class SandboxScenarioTest extends TestCase
         $upload = $this->upload($fixtureDirectory, 'receipt.pdf', 'application/pdf');
         $receiptKey = 'sdk-php-receipt-'.$run;
         $receipt = $client->payments->attachReceipt($order, $upload, $receiptKey);
+        $secondUpload = new Upload($upload->name, $upload->bytes."\n", $upload->mediaType);
+        $this->assertApiRejection(
+            fn () => $client->payments->attachReceipt($order, $secondUpload, $receiptKey),
+            409,
+            'idempotency_conflict',
+        );
         $receiptReplay = $client->payments->attachReceipt($order, $upload, $receiptKey);
         self::assertSame(201, $receipt->meta->httpStatus);
         self::assertSame($receipt->data->id, $receiptReplay->data->id);
         self::assertTrue($receiptReplay->meta->idempotencyReplayed);
+
+        $second = $client->payments->attachReceipt($order, $secondUpload, 'sdk-php-receipt-second-'.$run)->data;
+        self::assertGreaterThan($receipt->data->id, $second->id);
         $page = $client->payments->receipts($order, limit: 1)->data;
         self::assertCount(1, $page->receipts);
         self::assertSame($receipt->data->id, $page->receipts[0]->id);
-        self::assertNull($page->nextAfterId);
+        self::assertSame($receipt->data->id, $page->nextAfterId);
+        $last = $client->payments->receipts($order, afterId: $page->nextAfterId, limit: 1)->data;
+        self::assertCount(1, $last->receipts);
+        self::assertSame($second->id, $last->receipts[0]->id);
+        self::assertNull($last->nextAfterId);
+        self::assertFalse($client->payments->status($order)->data->payment->providerConfirmed);
     }
 
     /**
@@ -176,7 +201,17 @@ final class SandboxScenarioTest extends TestCase
         self::assertSame('approved', $client->verification->identity($identity->uuid)->data->status->key);
         self::assertSame(200, $client->verification->identityActions($identity->uuid)->meta->httpStatus);
 
-        self::assertSame('verification_required', $client->payments->instructions($data['cardOrder'])->data->status);
+        $order = $data['cardOrder'];
+        $blocked = $client->payments->instructions($order)->data;
+        self::assertSame('verification_required', $blocked->status);
+        self::assertNull($blocked->details);
+        $actions = $client->orders->actions($order)->data->allowedActions;
+        self::assertFalse($actions['confirm_paid']->allowed);
+        self::assertFalse($actions['prepare_payment']->allowed);
+        self::assertSame('verification_required', $actions['prepare_payment']->reason);
+        $this->assertApiRejection(fn () => $client->orders->confirm($order, 'paid'), 422, 'validation_failed');
+        self::assertSame('pending_payment', $client->orders->summary($order)->data->status->key);
+
         $intent = $client->files->begin(new Input\Intent(purpose: 'card_verification'))->data;
         self::assertSame('card_verification', $intent->purpose);
         $committed = $client->files->commit(
@@ -189,26 +224,57 @@ final class SandboxScenarioTest extends TestCase
         $card = $client->verification->submitCard(new Input\Card(
             cardNumber: '4111 1111 1111 1111',
             fileIntent: $intent->uuid,
-            order: $data['cardOrder'],
+            order: $order,
             name: 'Synthetic Cardholder',
         ))->data;
-        $this->operate($operator, 'approve-card', $data['partner'], $data['cardOrder']);
+        $this->operate($operator, 'approve-card', $data['partner'], $order);
         $cardId = $card->uuid ?? $card->id;
         self::assertSame('approved', $client->verification->card($cardId)->data->status->key);
         self::assertSame(200, $client->verification->cardActions($cardId)->meta->httpStatus);
 
-        $prepared = $client->payments->prepare($data['cardOrder'])->data;
-        $instructions = $client->payments->instructions($data['cardOrder'])->data;
+        $prepared = $client->payments->prepare($order)->data;
+        self::assertNull($prepared->details);
+        $instructions = $client->payments->instructions($order)->data;
         self::assertSame($prepared->trackingId, $instructions->trackingId);
         self::assertSame('ready', $instructions->status);
+        self::assertSame('requisites', $instructions->mode);
         self::assertNotNull($instructions->details);
+        self::assertSame('sandbox-local-account', $instructions->details->account);
+        self::assertTrue($client->orders->actions($order)->data->allowedActions['confirm_paid']->allowed);
 
-        $client->orders->confirm($data['cardOrder'], 'paid');
-        self::assertFalse($client->payments->status($data['cardOrder'])->data->payment->providerConfirmed);
-        $this->operate($operator, 'accept-payment', $data['partner'], $data['cardOrder']);
-        $accepted = $client->payments->status($data['cardOrder'])->data;
-        self::assertTrue($accepted->payment->providerConfirmed);
-        self::assertNotNull($accepted->payment->providerConfirmedAt);
+        $reported = $client->orders->confirm($order, 'paid')->data;
+        self::assertSame('waiting_handle', $reported->status->key);
+        self::assertSame($reported->id, $client->orders->confirm($order, 'paid')->data->id);
+        self::assertSame('waiting_handle', $client->orders->summary($order)->data->status->key);
+        $pending = $client->payments->status($order)->data->payment;
+        self::assertFalse($pending->providerConfirmed);
+        self::assertNull($pending->providerConfirmedAt);
+
+        $this->operate($operator, 'accept-payment', $data['partner'], $order);
+        $accepted = $client->payments->status($order)->data->payment;
+        self::assertTrue($accepted->providerConfirmed);
+        self::assertNotNull($accepted->providerConfirmedAt);
+        $status = $client->orders->status($order)->data;
+        self::assertSame($reported->id, $status->order->id);
+        self::assertSame('paid', $status->status->key);
+        self::assertSame('paid', $status->order->status->key);
+        $actions = $client->orders->actions($order)->data->allowedActions;
+        self::assertFalse($actions['prepare_payment']->allowed);
+        self::assertFalse($actions['cancel']->allowed);
+
+        $this->operate($operator, 'drain-webhooks');
+        $paymentEvents = 0;
+        foreach ($this->verifiedNotifications($client, $data) as $notification) {
+            if ($notification->type !== 'order.payment_received') {
+                continue;
+            }
+
+            self::assertFalse($notification->test);
+            self::assertSame('order', $notification->data->resource->type);
+            self::assertSame($order, $notification->data->resource->id);
+            $paymentEvents++;
+        }
+        self::assertSame(1, $paymentEvents, 'Only the provider acceptance should publish a payment event.');
     }
 
     /**
@@ -223,22 +289,52 @@ final class SandboxScenarioTest extends TestCase
     {
         $initial = $client->payouts->methods()->data;
         self::assertTrue($initial->balance->canRequest);
+        self::assertMatchesRegularExpression('/\A100(?:\.0+)?\z/', $initial->balance->available);
         $request = new Input\Payout($currencyId, 'SANDBOX-PHP-PAYOUT', '3.125');
         $preview = $client->payouts->preview($request)->data;
         self::assertSame('3.125', $preview->amount->requested);
+        self::assertSame('3.125', $preview->amount->base);
         self::assertSame($initial->balance->available, $client->payouts->methods()->data->balance->available);
 
         $key = 'sdk-php-payout-'.$run;
         $created = $client->payouts->request($request, $key);
         $balance = $client->payouts->methods()->data->balance->available;
-        $replay = $client->payouts->request($request, $key);
+        self::assertMatchesRegularExpression('/\A96\.8750*\z/', $balance);
+        $changed = new Input\Payout($currencyId, 'SANDBOX-PHP-PAYOUT', '3.126');
+        $this->assertApiRejection(
+            fn () => $client->payouts->request($changed, $key),
+            409,
+            'idempotency_conflict',
+        );
+        $replay = $client->payouts->request($request->json(), $key);
         self::assertSame(201, $created->meta->httpStatus);
+        self::assertFalse($created->meta->idempotencyReplayed);
+        self::assertFalse($created->data->replayed);
         self::assertSame($created->data->payout->id, $replay->data->payout->id);
         self::assertSame($preview->amount->base, $replay->data->payout->amount->base);
         self::assertTrue($replay->meta->idempotencyReplayed);
-        self::assertNotSame($initial->balance->available, $balance);
         self::assertSame($balance, $client->payouts->methods()->data->balance->available);
         self::assertSame($created->data->payout->id, $client->payouts->get($created->data->payout->id)->data->payout->id);
+    }
+
+    /**
+     * Verifies that the server rejected a write with the expected API error and a trace identifier.
+     *
+     * @param callable(): object $attempt
+     * @param int $status
+     * @param string $code
+     * @return void
+     */
+    private function assertApiRejection(#[SensitiveParameter] callable $attempt, int $status, string $code): void
+    {
+        try {
+            $attempt();
+            self::fail('The sandbox unexpectedly accepted the write.');
+        } catch (ApiException $error) {
+            self::assertSame($status, $error->meta->httpStatus);
+            self::assertSame($code, $error->errorCode);
+            self::assertNotEmpty($error->meta->requestId);
+        }
     }
 
     /**
@@ -247,7 +343,6 @@ final class SandboxScenarioTest extends TestCase
      * @param Exchanger $client
      * @param SandboxData $data
      * @param string $operator
-     * @param string $storage
      * @param string $run
      * @return void
      */
@@ -255,7 +350,6 @@ final class SandboxScenarioTest extends TestCase
         Exchanger $client,
         #[SensitiveParameter] array $data,
         string $operator,
-        string $storage,
         string $run,
     ): void {
         $test = $client->subscriptions->test(
@@ -272,6 +366,33 @@ final class SandboxScenarioTest extends TestCase
         self::assertSame('succeeded', $event->deliveries[0]->status);
         self::assertSame('v2', $event->deliveries[0]->signatureVersion);
 
+        foreach ($this->verifiedNotifications($client, $data) as $notification) {
+            if ($notification->id !== $event->id) {
+                continue;
+            }
+
+            self::assertTrue($notification->test);
+            self::assertSame('api.test', $notification->type);
+            self::assertSame('order.payment_received', $notification->sampleOf);
+            self::assertSame('v2', $notification->payloadVersion);
+
+            return;
+        }
+
+        self::fail('The synthetic receiver did not capture the expected signed event.');
+    }
+
+    /**
+     * Authenticate the captured bytes before inspecting the event type or its order reference.
+     * The receiver stores deliveries in arrival order, which can differ from the business timeline.
+     *
+     * @param Exchanger $client
+     * @param SandboxData $data
+     * @return \Generator<int, Notification>
+     */
+    private function verifiedNotifications(Exchanger $client, #[SensitiveParameter] array $data): \Generator
+    {
+        $storage = dirname($this->setting('IEX_SDK_TEST_SCENARIO_CREDENTIALS_FILE'));
         $capture = new SplFileObject($storage.'/webhooks/'.$data['partner'].'-v2.ndjson');
         $verifier = $client->notifications->verifier($data['webhookSecret']);
         foreach ($capture as $line) {
@@ -284,19 +405,10 @@ final class SandboxScenarioTest extends TestCase
             self::assertIsString($message['body'] ?? null);
             $headers = $this->headers($message['headers'] ?? null);
             $notification = $verifier->verify($headers, $message['body']);
-            if ($notification?->id !== $event->id) {
-                continue;
-            }
-
-            self::assertSame('api.test', $notification->type);
-            self::assertSame('order.payment_received', $notification->sampleOf);
-            self::assertSame('v2', $notification->payloadVersion);
-            self::assertNull($verifier->verify($headers, $message['body'].' '));
-
-            return;
+            self::assertNotNull($notification, 'A captured delivery did not verify.');
+            self::assertTrue($verifier->verify($headers, $message['body'].' ') === null);
+            yield $notification;
         }
-
-        self::fail('The synthetic receiver did not capture the expected signed event.');
     }
 
     /**

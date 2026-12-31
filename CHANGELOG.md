@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The sandbox checks both payment decisions, receipt pagination and exact payout balances. It verifies the signed payment notification independently of the subscription test event.
+- The [integration guide](docs/workflows.md) explains when a payment is confirmed and how to handle concurrent requests that return HTTP 409.
+
 ## v0.2.0 — 2026-12-31
 
 `Exchanger` brings all 79 Public API v3 operations together in 14 typed resources. Configure Guzzle once, then pass an individual resource such as `$client->catalog` or `$client->history` to the part of your application that needs it.

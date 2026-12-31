@@ -68,7 +68,7 @@ final class SandboxAdditionalOperationsTest extends TestCase
     }
 
     /**
-     * Checks that simulation does not add an order and both cancellation routes change distinct orders.
+     * Checks simulation, both cancellation routes and the separate unpaid confirmation flow.
      *
      * @param Exchanger $client
      * @param int $routeId
@@ -77,7 +77,8 @@ final class SandboxAdditionalOperationsTest extends TestCase
      */
     private function simulateAndCancel(Exchanger $client, int $routeId, string $run): void
     {
-        $before = count($client->history->list()->data);
+        $before = $client->history->list()->meta->pagination?->total;
+        self::assertIsInt($before);
         $request = new Input\NewOrder(
             quote: new Input\Quote(amount: '10', route: Input\Route::id($routeId)),
             incomeAccount: 'SDK-PHP-SYNTHETIC-SOURCE',
@@ -87,7 +88,7 @@ final class SandboxAdditionalOperationsTest extends TestCase
         self::assertFalse($simulation->willCreateOrder);
         self::assertTrue($simulation->preflight->allowed);
         self::assertSame('12.5', $simulation->preflight->quote->amounts->receive);
-        self::assertSame($before, count($client->history->list()->data));
+        self::assertSame($before, $client->history->list()->meta->pagination?->total);
 
         $first = $client->exchange->submit($request, 'sdk-cancel-post-'.$run)->data;
         $second = $client->exchange->submit($request, 'sdk-cancel-delete-'.$run)->data;
@@ -103,6 +104,47 @@ final class SandboxAdditionalOperationsTest extends TestCase
         self::assertSame($second->id, $canceledByDelete->data->id);
         self::assertSame('canceled_by_user', $client->orders->find($firstTracking)->data->status->key);
         self::assertSame('canceled_by_user', $client->orders->find($secondTracking)->data->status->key);
+
+        $third = $client->exchange->submit($request, 'sdk-unpaid-'.$run)->data;
+        $order = $third->trackingId ?? $third->publicId;
+        $declined = $client->orders->confirm($order, 'unpaid')->data;
+        self::assertSame($third->id, $declined->id);
+        self::assertSame('expired', $declined->status->key);
+        self::assertTrue($declined->status->isFinal);
+        self::assertSame('expired', $client->orders->confirm($order, 'unpaid')->data->status->key);
+        $instructions = $client->payments->instructions($order)->data;
+        self::assertSame('expired', $instructions->status);
+        self::assertNull($instructions->details);
+
+        $this->assertCanceledHistory($client, $first->id, $second->id);
+    }
+
+    /**
+     * Follows both pagination modes across the same two canceled orders, excluding the expired one.
+     *
+     * @param Exchanger $client
+     * @param int $firstId
+     * @param int $secondId
+     * @return void
+     */
+    private function assertCanceledHistory(Exchanger $client, int $firstId, int $secondId): void
+    {
+        $filter = new Input\OrderFilter(status: 'canceled_by_user', amountMin: '10.00', amountMax: '10.00');
+        $queries = [
+            new Page(perPage: 1, sort: 'id', filter: $filter),
+            Page::cursor(perPage: 1, sort: 'id', filter: $filter),
+        ];
+        foreach ($queries as $query) {
+            $ids = [];
+            foreach ($client->history->pages(maxPages: 3, query: $query) as $page) {
+                self::assertCount(1, $page->data);
+                $order = $page->data[0];
+                self::assertSame('canceled_by_user', $order->status->key);
+                self::assertTrue($order->status->isFinal);
+                $ids[] = $order->id;
+            }
+            self::assertSame([$firstId, $secondId], $ids);
+        }
     }
 
     /**
@@ -202,8 +244,9 @@ final class SandboxAdditionalOperationsTest extends TestCase
 
         $rotated = $client->subscriptions->rotateSecret($endpoint->id, new Options(idempotencyKey: 'sdk-hook-rotate-'.$run));
         self::assertSame(200, $rotated->meta->httpStatus);
-        self::assertNotSame($endpoint->secret(), $rotated->data->secret());
-        self::assertNotSame($endpoint->secretFingerprint, $rotated->data->secretFingerprint);
+        // Keep private values out of assertion diffs even if the server returns the old secret.
+        self::assertTrue($endpoint->secret() !== $rotated->data->secret(), 'Rotation must issue a new secret.');
+        self::assertTrue($endpoint->secretFingerprint !== $rotated->data->secretFingerprint);
 
         $test = $client->subscriptions->test(new Input\TestNotification(endpointId: $endpoint->id, eventType: 'order.payment_received'))->data;
         self::assertCount(1, $test->deliveries);
