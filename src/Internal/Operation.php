@@ -32,17 +32,12 @@ enum Operation: string
     case CatalogRoutes = 'getPrivateExchangeRoutes';
     case CatalogRoute = 'getPrivateExchangeRoutesByRoute';
     case CatalogResolve = 'getPrivateExchangeRoutesDetails';
-    case CatalogDetails = 'getPrivateExchangeRoutesByRouteDetails';
-    case CatalogCapabilities = 'getPrivateExchangeRoutesByRouteCapabilities';
-    case CatalogPairDetails = 'getPrivateExchangeRoutesByFromByToDetails';
-    case CatalogPairCapabilities = 'getPrivateExchangeRoutesByFromByToCapabilities';
+    case CatalogCapabilities = 'getPrivateExchangeRoutesCapabilities';
     case ExchangeQuote = 'postPrivateExchangeQuotes';
     case ExchangeSimulate = 'postPrivateSandboxExchangeOrdersSimulate';
     case ExchangePreflight = 'postPrivateExchangeOrdersPreflight';
     case ExchangeSubmit = 'postPrivateExchangeOrders';
     case OrdersFind = 'getPrivateExchangeOrdersByOrder';
-    case OrdersCancelByDelete = 'deletePrivateExchangeOrdersByOrder';
-    case OrdersStatus = 'getPrivateExchangeOrdersByOrderStatus';
     case OrdersActions = 'getPrivateExchangeOrdersByOrderActions';
     case OrdersConfirm = 'postPrivateExchangeOrdersByOrderConfirm';
     case OrdersCancel = 'postPrivateExchangeOrdersByOrderCancel';
@@ -50,7 +45,6 @@ enum Operation: string
     case HistoryPublicStatuses = 'getPublicOrdersStatuses';
     case HistoryStatuses = 'getPrivateOrdersStatuses';
     case HistoryList = 'getPrivateOrders';
-    case HistoryGet = 'getPrivateOrdersByOrder';
     case PaymentsInstructions = 'getPrivateExchangeOrdersByOrderPaymentInstructions';
     case PaymentsPrepare = 'postPrivateExchangeOrdersByOrderPaymentInstructions';
     case PaymentsStatus = 'getPrivateExchangeOrdersByOrderPaymentStatus';
@@ -124,9 +118,8 @@ enum Operation: string
             self::SubscriptionsTest,
             self::SubscriptionsRotateSecret,
             self::NotificationsRetry => 'POST',
-            self::OrdersCancelByDelete,
-            self::SubscriptionsUnsubscribe => 'DELETE',
             self::SubscriptionsUpdate => 'PATCH',
+            self::SubscriptionsUnsubscribe => 'DELETE',
             default => 'GET',
         };
     }
@@ -156,17 +149,12 @@ enum Operation: string
             self::CatalogRoutes => '/private/exchange/routes',
             self::CatalogRoute => '/private/exchange/routes/{route}',
             self::CatalogResolve => '/private/exchange/routes/details',
-            self::CatalogDetails => '/private/exchange/routes/{route}/details',
-            self::CatalogCapabilities => '/private/exchange/routes/{route}/capabilities',
-            self::CatalogPairDetails => '/private/exchange/routes/{from}/{to}/details',
-            self::CatalogPairCapabilities => '/private/exchange/routes/{from}/{to}/capabilities',
+            self::CatalogCapabilities => '/private/exchange/routes/capabilities',
             self::ExchangeQuote => '/private/exchange/quotes',
             self::ExchangeSimulate => '/private/sandbox/exchange/orders/simulate',
             self::ExchangePreflight => '/private/exchange/orders/preflight',
             self::ExchangeSubmit => '/private/exchange/orders',
-            self::OrdersFind,
-            self::OrdersCancelByDelete => '/private/exchange/orders/{order}',
-            self::OrdersStatus => '/private/exchange/orders/{order}/status',
+            self::OrdersFind => '/private/exchange/orders/{order}',
             self::OrdersActions => '/private/exchange/orders/{order}/actions',
             self::OrdersConfirm => '/private/exchange/orders/{order}/confirm',
             self::OrdersCancel => '/private/exchange/orders/{order}/cancel',
@@ -174,7 +162,6 @@ enum Operation: string
             self::HistoryPublicStatuses => '/public/orders/statuses',
             self::HistoryStatuses => '/private/orders/statuses',
             self::HistoryList => '/private/orders',
-            self::HistoryGet => '/private/orders/{order}',
             self::PaymentsInstructions,
             self::PaymentsPrepare => '/private/exchange/orders/{order}/payment-instructions',
             self::PaymentsStatus => '/private/exchange/orders/{order}/payment-status',

@@ -12,7 +12,7 @@ require __DIR__.'/Console.php';
 
 /**
  * Request a fresh quote, attach its snapshot to the draft and check eligibility.
- * Inspect both flags and any missing field names or validation codes even on
+ * Inspect the allowed flag, missing field names and validation codes even on
  * HTTP success. This command never submits the draft or saves payment details.
  */
 Console::run(static function (Exchanger $client): array {
@@ -42,7 +42,6 @@ Console::run(static function (Exchanger $client): array {
 
     return [
         'allowed' => $review->allowed,
-        'can_create_order' => $review->canCreateOrder,
         'missing_fields' => $missing,
         'validation_issues' => $issues,
     ];

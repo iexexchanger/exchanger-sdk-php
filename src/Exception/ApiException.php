@@ -25,14 +25,14 @@ final class ApiException extends RuntimeException implements JsonSerializable
      *
      * @param string $errorCode Opaque machine code, including codes introduced by newer servers.
      * @param string $localizedMessage Unescaped text returned in the selected locale.
-     * @param stdClass|list<mixed>|null $details Validation issues or other reason-specific fields.
+     * @param stdClass|null $details Validation issues or other reason-specific fields.
      * @param Metadata $meta Response trace, HTTP status and retry hints.
      * @param stdClass $error Original error object including any future extension fields.
      */
     public function __construct(
         #[SensitiveParameter] public readonly string $errorCode,
         #[SensitiveParameter] public readonly string $localizedMessage,
-        #[SensitiveParameter] public readonly stdClass|array|null $details,
+        #[SensitiveParameter] public readonly ?stdClass $details,
         #[SensitiveParameter] public readonly Metadata $meta,
         #[SensitiveParameter] public readonly stdClass $error,
     ) {

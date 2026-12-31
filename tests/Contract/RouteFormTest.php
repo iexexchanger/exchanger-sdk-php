@@ -43,22 +43,34 @@ final class RouteFormTest extends TestCase
                 ],
             ],
         ];
-        $details = Model\ExchangeRouteDetail::decode((object) [
+        $contract = (object) [
+            'version' => 'operation-contract-v1',
             'route' => (object) ['id' => 1, 'status' => 1, 'is_enabled' => true],
             'operation' => new stdClass(),
-            'contract' => new stdClass(),
-            'operation_contract' => (object) ['contract' => (object) ['dynamic_fields' => $fields]],
-        ]);
+            'snapshot' => self::snapshot(),
+            'contract' => (object) ['dynamic_fields' => $fields],
+        ];
+        $details = Model\OperationContract::decode($contract);
         $capabilities = Model\RouteCapabilities::decode((object) [
             'version' => 'route-capabilities-v1',
+            'status' => new stdClass(),
+            'amounts' => new stdClass(),
+            'rate' => (object) ['selector_fees' => (object) ['mode' => 'single', 'title' => null, 'text' => null, 'options' => []]],
+            'fields' => [],
             'route_id' => 1,
             'actions' => new stdClass(),
             'endpoints' => new stdClass(),
             'snapshot' => self::snapshot(),
             'dynamic_fields' => $fields,
+            'operation_contract' => $contract,
         ]);
 
-        foreach ([$details->operationContract?->contract?->dynamicFields, $capabilities->dynamicFields] as $form) {
+        self::assertNotNull($capabilities->operationContract);
+        foreach ([
+            $details->contract->dynamicFields,
+            $capabilities->dynamicFields,
+            $capabilities->operationContract->contract->dynamicFields,
+        ] as $form) {
             self::assertNotNull($form);
             self::assertSame([], $form->fieldsIn);
             [$bank, $branch] = $form->directionFields;

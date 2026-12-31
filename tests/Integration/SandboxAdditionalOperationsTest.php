@@ -68,7 +68,7 @@ final class SandboxAdditionalOperationsTest extends TestCase
     }
 
     /**
-     * Checks simulation, both cancellation routes and the separate unpaid confirmation flow.
+     * Checks simulation, cancellation by tracking and public reference, and unpaid confirmation.
      *
      * @param Exchanger $client
      * @param int $routeId
@@ -90,20 +90,20 @@ final class SandboxAdditionalOperationsTest extends TestCase
         self::assertSame('12.5', $simulation->preflight->quote->amounts->receive);
         self::assertSame($before, $client->history->list()->meta->pagination?->total);
 
-        $first = $client->exchange->submit($request, 'sdk-cancel-post-'.$run)->data;
-        $second = $client->exchange->submit($request, 'sdk-cancel-delete-'.$run)->data;
+        $first = $client->exchange->submit($request, 'sdk-cancel-tracking-'.$run)->data;
+        $second = $client->exchange->submit($request, 'sdk-cancel-number-'.$run)->data;
         self::assertNotSame($first->id, $second->id);
 
         $firstTracking = $first->trackingId ?? $first->publicId;
-        $secondTracking = $second->trackingId ?? $second->publicId;
-        $canceledByPost = $client->orders->cancel($firstTracking);
-        $canceledByDelete = $client->orders->cancelByDelete($secondTracking);
-        self::assertSame(200, $canceledByPost->meta->httpStatus);
-        self::assertSame(200, $canceledByDelete->meta->httpStatus);
-        self::assertSame($first->id, $canceledByPost->data->id);
-        self::assertSame($second->id, $canceledByDelete->data->id);
+        $secondReference = $second->publicId;
+        $firstCancellation = $client->orders->cancel($firstTracking);
+        $secondCancellation = $client->orders->cancel($secondReference);
+        self::assertSame(200, $firstCancellation->meta->httpStatus);
+        self::assertSame(200, $secondCancellation->meta->httpStatus);
+        self::assertSame($first->id, $firstCancellation->data->id);
+        self::assertSame($second->id, $secondCancellation->data->id);
         self::assertSame('canceled_by_user', $client->orders->find($firstTracking)->data->status->key);
-        self::assertSame('canceled_by_user', $client->orders->find($secondTracking)->data->status->key);
+        self::assertSame('canceled_by_user', $client->orders->find($secondReference)->data->status->key);
 
         $third = $client->exchange->submit($request, 'sdk-unpaid-'.$run)->data;
         $order = $third->trackingId ?? $third->publicId;

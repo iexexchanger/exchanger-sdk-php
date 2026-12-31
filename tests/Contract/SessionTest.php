@@ -417,7 +417,7 @@ final class SessionTest extends TestCase
      */
     public function testSuccessfulStatusCannotConfirmRejection(): void
     {
-        $body = str_replace('"state":0', '"state":1,"code":200,"error":{"code":"rejected"}', self::SUCCESS);
+        $body = str_replace('"state":0', '"state":1,"code":200,"error":{"code":"rejected","details":null}', self::SUCCESS);
         $history = [];
         $session = $this->session(new MockHandler([new Response(200, [], $body)]), $history);
 
@@ -442,6 +442,33 @@ final class SessionTest extends TestCase
     }
 
     /**
+     * A rejection must carry explicit details, even when no fields are available.
+     * An invalid response retains its HTTP context and never triggers a replay.
+     *
+     * @param string $error
+     * @return void
+     */
+    #[TestWith(['{"code":"future_limit"}'])]
+    #[TestWith(['{"code":"future_limit","details":[]}'])]
+    public function testRejectsMalformedErrorDetails(string $error): void
+    {
+        $http = new MockHandler();
+        $history = [];
+        $session = $this->session($http, $history);
+        $body = str_replace('"state":0', '"state":1,"code":429,"error":'.$error, self::SUCCESS);
+        $http->append(new Response(429, ['Retry-After' => '9'], $body));
+
+        try {
+            $session->request(Operation::SystemCheck, self::decode(...));
+            self::fail('Malformed API rejection was accepted.');
+        } catch (ProtocolException $exception) {
+            self::assertSame(429, $exception->meta?->httpStatus);
+            self::assertSame('9', $exception->meta->retryAfter);
+            self::assertCount(1, $history);
+        }
+    }
+
+    /**
      * Rejects an inconsistent HTTP status before application code can act on a
      * purported server error. The trace remains accessible for investigation.
      */
@@ -450,7 +477,7 @@ final class SessionTest extends TestCase
         $http = new MockHandler();
         $history = [];
         $session = $this->session($http, $history);
-        $body = str_replace('"state":0', '"state":1,"code":401,"error":{"code":"invalid_signature"}', self::SUCCESS);
+        $body = str_replace('"state":0', '"state":1,"code":401,"error":{"code":"invalid_signature","details":null}', self::SUCCESS);
         $http->append(new Response(429, [], $body));
 
         $this->expectException(ProtocolException::class);

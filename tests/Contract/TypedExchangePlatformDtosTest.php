@@ -136,6 +136,40 @@ final class TypedExchangePlatformDtosTest extends TestCase
     }
 
     /**
+     * A quote lists available options at its root and records the customer's
+     * selected fee IDs and scopes in adjustments. No order draft is exposed.
+     *
+     * @return void
+     */
+    public function testQuoteKeepsAvailableAndSelectedFeesSeparate(): void
+    {
+        $quote = Model\ExchangeQuote::decode(self::object([
+            'selector_fees' => [
+                'mode' => 'single',
+                'options' => [['id' => 7, 'scope' => 'common', 'name' => 'Priority', 'description' => 'Fast processing']],
+            ],
+            'adjustments' => [
+                'selected_fees' => [['id' => 7, 'scope' => 'common']],
+                'card_verification_required' => false,
+            ],
+        ] + self::quote()));
+
+        self::assertSame('Priority', $quote->selectorFees->options[0]->name);
+        self::assertNotNull($quote->adjustments);
+        self::assertSame(7, $quote->adjustments->selectedFees[0]->id ?? null);
+        self::assertSame('common', $quote->adjustments->selectedFees[0]->scope ?? null);
+        self::assertFalse($quote->adjustments->cardVerificationRequired);
+        self::assertEqualsCanonicalizing(
+            ['raw', 'selectorFees', 'route', 'amounts', 'components', 'rate', 'baseRate', 'adjustments', 'promo'],
+            array_keys(get_object_vars($quote)),
+        );
+        self::assertEqualsCanonicalizing(
+            ['raw', 'cityId', 'selectedFees', 'checkboxFees', 'cardVerificationRequired'],
+            array_keys(get_object_vars($quote->adjustments)),
+        );
+    }
+
+    /**
      * Checks localized validation messages and open issue metadata in preflight.
      *
      * @return void
@@ -144,26 +178,24 @@ final class TypedExchangePlatformDtosTest extends TestCase
     {
         $wire = self::object([
             'allowed' => false,
-            'can_create_order' => false,
             'checks' => ['local' => 'failed', 'external' => 'deferred'],
-            'missing_fields' => [['field' => 'to_requisite', 'type' => 'string', 'message' => 'Required']],
-            'validation_errors' => ['to_requisite' => ['Required', 'Check format']],
+            'missing_fields' => [['field' => 'outcome_account', 'type' => 'string', 'message' => 'Required']],
+            'validation_errors' => ['outcome_account' => ['Required', 'Check format']],
             'validation_issues' => [[
-                'field' => 'to_requisite',
+                'field' => 'outcome_account',
                 'code' => 'invalid_requisite',
                 'message' => 'Check format',
                 'severity' => 'error',
                 'meta' => ['hint' => 'server-specific'],
             ]],
-            'quote' => self::quote(),
-            'snapshot' => self::snapshot(),
-        ]);
+        ] + self::preflightContext());
 
         $preflight = Model\ExchangeOrderPreflight::decode($wire);
 
+        self::assertFalse($preflight->allowed);
         self::assertSame('failed', $preflight->checks->local);
-        self::assertSame('to_requisite', $preflight->missingFields[0]->field);
-        self::assertSame(['Required', 'Check format'], $preflight->validationErrors['to_requisite']);
+        self::assertSame('outcome_account', $preflight->missingFields[0]->field);
+        self::assertSame(['Required', 'Check format'], $preflight->validationErrors['outcome_account']);
         self::assertSame('invalid_requisite', $preflight->validationIssues[0]->code);
         self::assertInstanceOf(stdClass::class, $preflight->validationIssues[0]->meta);
         self::assertSame('server-specific', $preflight->validationIssues[0]->meta->hint);
@@ -180,16 +212,24 @@ final class TypedExchangePlatformDtosTest extends TestCase
     {
         $wire = self::object([
             'allowed' => true,
-            'can_create_order' => true,
             'checks' => ['local' => 'passed', 'external' => 'deferred'],
             'missing_fields' => [],
             'validation_errors' => [],
             'validation_issues' => [],
-            'quote' => self::quote(),
-            'snapshot' => self::snapshot(),
-        ]);
+        ] + self::preflightContext());
 
-        self::assertSame([], Model\ExchangeOrderPreflight::decode($wire)->validationErrors);
+        $preflight = Model\ExchangeOrderPreflight::decode($wire);
+        self::assertTrue($preflight->allowed);
+        self::assertSame([], $preflight->validationErrors);
+
+        $simulation = Model\Simulation::decode((object) [
+            'id' => 'simulation-1',
+            'will_create_order' => false,
+            'created_task_id' => null,
+            'preflight' => $wire,
+            'event_id' => 'event-1',
+        ]);
+        self::assertTrue($simulation->preflight->allowed);
     }
 
     /**
@@ -202,6 +242,9 @@ final class TypedExchangePlatformDtosTest extends TestCase
         $wire = self::object([
             'version' => 'route-capabilities-v1',
             'route_id' => 15,
+            'status' => (object) [],
+            'amounts' => (object) [],
+            'rate' => ['selector_fees' => ['mode' => 'single', 'title' => null, 'text' => null, 'options' => []]],
             'actions' => [
                 'future_action' => [
                     'available' => true,
@@ -268,18 +311,18 @@ final class TypedExchangePlatformDtosTest extends TestCase
     }
 
     /**
-     * Confirms request payloads keep false and zero while object maps stay objects.
+     * Carries a named rate and an explicit false through order preparation without changing object maps.
      *
      * @return void
      */
     public function testQuoteAndOrderPayloadsPreserveTypedValues(): void
     {
-        $quote = new Input\Quote('100.50', route: Input\Route::id(15), typeRate: 0, checkboxAgreements: [], cardVerificationRequired: false);
+        $quote = new Input\Quote('100.50', route: Input\Route::id(15), typeRate: 'fixed', checkboxAgreements: [], cardVerificationRequired: false);
         $order = new Input\NewOrder($quote, fieldsIn: [], outcomeAmount: '99.75');
 
         $payload = $order->fields();
 
-        self::assertSame(0, $payload['type_rate'] ?? null);
+        self::assertSame('fixed', $payload['type_rate'] ?? null);
         self::assertFalse($payload['card_verification_required'] ?? null);
         self::assertInstanceOf(stdClass::class, $payload['checkbox_agreements'] ?? null);
         self::assertInstanceOf(stdClass::class, $payload['fields_in'] ?? null);
@@ -303,6 +346,33 @@ final class TypedExchangePlatformDtosTest extends TestCase
     }
 
     /**
+     * Keeps verification rules and the operation contract on the same route
+     * as the quote, including when the local preflight checks fail.
+     *
+     * @return array<string, mixed>
+     */
+    private static function preflightContext(): array
+    {
+        $verification = [
+            'required' => false,
+            'current' => ['key' => 'not_submitted', 'label' => '', 'is_final_approved' => false],
+        ];
+
+        return [
+            'quote' => self::quote(),
+            'snapshot' => self::snapshot(),
+            'requirements' => ['identity' => $verification, 'card' => $verification],
+            'operation_contract' => [
+                'version' => 'operation-contract-v1',
+                'route' => self::quote()['route'],
+                'operation' => (object) [],
+                'snapshot' => self::snapshot(),
+                'contract' => (object) [],
+            ],
+        ];
+    }
+
+    /**
      * Supplies the stable fields needed by the quote decoder.
      *
      * @return array<string, mixed>
@@ -312,7 +382,8 @@ final class TypedExchangePlatformDtosTest extends TestCase
         return [
             'route' => ['id' => 15, 'status' => 1, 'is_enabled' => true, 'name' => 'Example', 'from' => null, 'to' => null],
             'amounts' => ['give' => '100.000000000000000001', 'receive' => '99.95'],
-            'rate' => ['value' => '0.9995'],
+            'rate' => ['value' => '0.9995', 'modes' => (object) []],
+            'selector_fees' => ['mode' => 'single', 'options' => []],
         ];
     }
 

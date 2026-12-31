@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use IEXExchanger\Sdk\Examples\Console;
 use IEXExchanger\Sdk\Exchanger;
+use IEXExchanger\Sdk\Input\Route;
 
 require __DIR__.'/Console.php';
 
@@ -22,7 +23,7 @@ Console::run(static function (Exchanger $client): array {
 
     // Preserve option codes such as "007" and use this group's selections only.
     $selections = $key !== null && $answer !== false ? [$key => $answer] : [];
-    $route = $client->catalog->capabilities(Console::routeId());
+    $route = $client->catalog->capabilities(Route::id(Console::routeId()));
     $fields = [];
     foreach ($route->data->dynamicFields->directionFields ?? [] as $field) {
         $options = [];

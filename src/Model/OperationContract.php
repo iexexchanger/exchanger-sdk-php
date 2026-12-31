@@ -14,41 +14,44 @@ use stdClass;
  * Binds the resolved route and operation rules to the snapshot that was active when
  * the response was produced.
  *
- * Keep those values together.
+ * The catalog returns this record directly. Preflight and capabilities can
+ * embed it when the caller needs to rebuild a draft from the current rules.
  *
  * @see ExchangeOrderPreflight
- * @see ExchangeRouteDetail
+ * @see \IEXExchanger\Sdk\Resources\Catalog::resolve()
  * @see RouteCapabilities
  */
 final readonly class OperationContract extends Record
 {
-    public ?string $version;
+    public string $version;
 
-    public ?ExchangeRoute $route;
+    public ExchangeRoute $route;
 
-    public ?RouteOperation $operation;
+    public RouteOperation $operation;
 
-    public ?RouteSnapshot $snapshot;
+    public RouteSnapshot $snapshot;
 
-    public ?OperationRules $contract;
+    public OperationRules $contract;
 
     /**
-     * Maps the route, operation and snapshot to their respective models whenever the
-     * response supplies them.
-     *
-     * The nested contract is decoded as OperationRules so its form and pricing settings
-     * stay distinct from the operation descriptor.
+     * Requires a version, route, operation, snapshot and rules on every
+     * projection. A snapshot issued for a different route cannot describe
+     * the pricing or form selected by this contract.
      *
      * @param stdClass $raw
-     * @throws ProtocolException
+     * @throws ProtocolException If the contract is incomplete or its route IDs disagree.
      */
     protected function __construct(#[SensitiveParameter] stdClass $raw)
     {
         parent::__construct($raw);
-        $this->version = isset($raw->version) ? Value::text($raw->version) : null;
-        $this->route = isset($raw->route) ? ExchangeRoute::decode($raw->route) : null;
-        $this->operation = isset($raw->operation) ? RouteOperation::decode($raw->operation) : null;
-        $this->snapshot = isset($raw->snapshot) ? RouteSnapshot::decode($raw->snapshot) : null;
-        $this->contract = isset($raw->contract) ? OperationRules::decode($raw->contract) : null;
+        $this->version = Value::text($raw->version ?? null);
+        if (trim($this->version) === '') {
+            throw new ProtocolException('An operation contract requires a version.');
+        }
+        $this->route = ExchangeRoute::decode($raw->route ?? null);
+        $this->operation = RouteOperation::decode($raw->operation ?? null);
+        $this->snapshot = RouteSnapshot::decode($raw->snapshot ?? null);
+        $this->contract = OperationRules::decode($raw->contract ?? null);
+        Value::sameId($this->route->id, $this->snapshot->routeId);
     }
 }

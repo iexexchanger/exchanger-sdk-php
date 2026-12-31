@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Resources;
 
 use Generator;
+use IEXExchanger\Sdk\Internal\Guard;
 use IEXExchanger\Sdk\Internal\Operation;
 use IEXExchanger\Sdk\Internal\Session;
 use IEXExchanger\Sdk\Internal\Traversal;
@@ -123,7 +124,7 @@ final readonly class Notifications
      * event can have more than one delivery. Use the destination-specific delivery ID for
      * troubleshooting or retrying a single notification.
      *
-     * @param string $event Event ID shared by associated deliveries.
+     * @param string $event Event UUID shared by associated deliveries.
      * @param Options|null $options
      * @return Response<Model\WebhookEvent>
      *
@@ -142,7 +143,7 @@ final readonly class Notifications
         return $this->session->request(
             Operation::NotificationsEvent,
             Value::field('event', Model\WebhookEvent::decode(...)),
-            path: ['event' => $event],
+            path: ['event' => Guard::webhookReference($event)],
             options: $options,
         );
     }
@@ -154,7 +155,7 @@ final readonly class Notifications
      * scheduled retry can already exist. This read does not start a new attempt or change the
      * receiver configuration.
      *
-     * @param Page|null $query Endpoint, event, outcome and date selection with the requested page.
+     * @param Page|null $query Supply a single UUID for each endpoint_id or event_id filter.
      * @param Options|null $options
      * @return Response<list<Model\WebhookDelivery>>
      *
@@ -169,10 +170,20 @@ final readonly class Notifications
         #[SensitiveParameter] ?Page $query = null,
         #[SensitiveParameter] ?Options $options = null,
     ): Response {
+        $parameters = $query?->parameters() ?? [];
+        $filters = $parameters['filter'] ?? [];
+        if (is_array($filters)) {
+            foreach (['endpoint_id', 'event_id'] as $field) {
+                if (isset($filters[$field])) {
+                    Guard::webhookReference($filters[$field]);
+                }
+            }
+        }
+
         return $this->session->request(
             Operation::NotificationsDeliveries,
             Value::field('deliveries', Value::listOf(Model\WebhookDelivery::decode(...), $query->perPage ?? Page::MAX_SIZE)),
-            query: $query?->parameters() ?? [],
+            query: $parameters,
             options: $options,
         );
     }
@@ -211,7 +222,7 @@ final readonly class Notifications
      * requesting another attempt. A remote response body can contain private diagnostic data.
      * Keep it out of routine logs.
      *
-     * @param string $delivery Identifier of the delivery to this particular destination.
+     * @param string $delivery UUID of the delivery to this particular destination.
      * @param Options|null $options
      * @return Response<Model\WebhookDelivery>
      *
@@ -230,7 +241,7 @@ final readonly class Notifications
         return $this->session->request(
             Operation::NotificationsDelivery,
             Value::field('delivery', Model\WebhookDelivery::decode(...)),
-            path: ['delivery' => $delivery],
+            path: ['delivery' => Guard::webhookReference($delivery)],
             options: $options,
         );
     }
@@ -242,7 +253,7 @@ final readonly class Notifications
      * reason protocol_retired. A successful request does not prove receipt. Check the delivery
      * again after a timeout and deduplicate by event ID at the receiver.
      *
-     * @param string $delivery Identifier of the delivery to this particular destination.
+     * @param string $delivery UUID of the delivery to this particular destination.
      * @param Options|null $options
      * @return Response<Model\WebhookDelivery>
      *
@@ -261,7 +272,7 @@ final readonly class Notifications
         return $this->session->request(
             Operation::NotificationsRetry,
             Value::field('delivery', Model\WebhookDelivery::decode(...)),
-            path: ['delivery' => $delivery],
+            path: ['delivery' => Guard::webhookReference($delivery)],
             options: $options,
         );
     }

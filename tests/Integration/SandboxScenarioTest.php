@@ -105,8 +105,10 @@ final class SandboxScenarioTest extends TestCase
         string $fixtureDirectory,
         string $run,
     ): void {
-        self::assertSame(200, $client->catalog->capabilities($data['routeId'])->meta->httpStatus);
-        $quoteRequest = new Input\Quote(amount: '10', route: Input\Route::id($data['routeId']));
+        $route = Input\Route::id($data['routeId']);
+        self::assertSame($data['routeId'], $client->catalog->resolve($route)->data->route->id);
+        self::assertSame($data['routeId'], $client->catalog->capabilities($route)->data->routeId);
+        $quoteRequest = new Input\Quote(amount: '10', route: $route);
         $quote = $client->exchange->quote($quoteRequest)->data;
         self::assertSame('12.5', $quote->quote->amounts->receive);
 
@@ -127,7 +129,6 @@ final class SandboxScenarioTest extends TestCase
 
         $preflight = $client->exchange->preflight($request)->data;
         self::assertTrue($preflight->allowed);
-        self::assertTrue($preflight->canCreateOrder);
         self::assertSame($quote->quote->amounts->receive, $preflight->quote->amounts->receive);
 
         $body = $request->json();
@@ -255,10 +256,12 @@ final class SandboxScenarioTest extends TestCase
         $accepted = $client->payments->status($order)->data->payment;
         self::assertTrue($accepted->providerConfirmed);
         self::assertNotNull($accepted->providerConfirmedAt);
-        $status = $client->orders->status($order)->data;
-        self::assertSame($reported->id, $status->order->id);
-        self::assertSame('paid', $status->status->key);
-        self::assertSame('paid', $status->order->status->key);
+        $paid = $client->orders->find($order)->data;
+        self::assertSame($reported->id, $paid->id);
+        self::assertSame('paid', $paid->status->key);
+        $summary = $client->orders->summary($order)->data;
+        self::assertSame($paid->publicId, $summary->order->publicId);
+        self::assertSame($paid->status->key, $summary->status->key);
         $actions = $client->orders->actions($order)->data->allowedActions;
         self::assertFalse($actions['prepare_payment']->allowed);
         self::assertFalse($actions['cancel']->allowed);

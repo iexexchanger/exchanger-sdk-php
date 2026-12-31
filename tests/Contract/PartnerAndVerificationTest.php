@@ -111,15 +111,19 @@ final class PartnerAndVerificationTest extends TestCase
     }
 
     /**
-     * Checks that keyed empty identity fields encode as objects.
+     * Preserves an explicit empty section as a JSON object alongside evidence.
+     * Form-defined answer names and document keys pass through unchanged.
      *
      * @return void
      */
     public function testEmptyFormMapsRemainJsonObjects(): void
     {
-        $form = new Input\Identity(fields: [], fileIntentsByField: []);
+        $answers = new Input\Identity(fields: ['full_name' => 'Synthetic'], fileIntentsByField: []);
+        self::assertSame('{"fields":{"full_name":"Synthetic"},"file_intents_by_field":{}}', $answers->json());
 
-        self::assertSame('{"fields":{},"file_intents_by_field":{}}', json_encode($form->fields(), JSON_THROW_ON_ERROR));
+        $document = '70df4c90-2e0c-4f51-bf22-675fb00c6210';
+        $files = new Input\Identity(fields: [], fileIntentsByField: ['document' => [$document]]);
+        self::assertSame('{"fields":{},"file_intents_by_field":{"document":["'.$document.'"]}}', $files->json());
     }
 
     /**

@@ -67,11 +67,23 @@ Files for a route field are uploaded against that route, group and field ID. The
 
 ### Choose a route and submit the form
 
-Use `route_id` for a route selected from the catalog. To quote a pair instead, supply one sending currency (`from_currency_id` or `from`) and one receiving currency (`to_currency_id` or `to`). Keep currency codes as strings.
+Choose one `Input\Route` for discovery and pricing. `Route::id(17)` sends `route_id`. `Route::pair('BTC', 8)` sends `from=BTC` and `to_currency_id=8`. Each side accepts an integer currency ID or a string code. Passing a code such as `"007"` preserves its leading zeros.
 
-Use `amount` for the amount to send and `outcome_amount` for an explicit amount to receive. Pass the customer accounts in `income_account` and `outcome_account`. Send fee choices as a list in `selected_fees`. Each choice has an `id` and may specify a `scope`. Put form answers under the group that declared them. For example, a form key called `email` in the user group belongs in `user_fields.email`.
+Pass that selector to `$client->catalog->resolve($selector)` for the current operation contract and to `$client->catalog->capabilities($selector)` for available actions and upload rules. If the customer changes either side, fetch the new terms before using any form answers.
 
-### Recover a verification upload
+For a selectable rate, use the mode names `fixed` and `floating` as keys in the route's `modes` map. Pass the chosen name as `typeRate` when constructing `Input\Quote`. Omit the choice to accept the route default. When persisting requests, keep the exact `type_rate` value and the rest of the JSON unchanged.
+
+Use `amount` for the amount to send and `outcome_amount` for an explicit amount to receive. Pass the customer accounts in `income_account` and `outcome_account`.
+
+Choose fees from the current route catalog. Send at most 128 entries in `selected_fees`, each with an `id` and an optional `scope` of `common` or `individual`. A single-choice route uses the first selection. Check `adjustments.selected_fees` on the quote before showing the total to the customer.
+
+Put form answers under the group that declared them. For example, a form key called `email` in the user group belongs in `user_fields.email`.
+
+### Reserve and recover a verification upload
+
+For an order upload, set `resource_type` to `order` and put the order reference in `resource_id`. If you request a byte limit, use at least 1,024 bytes. The server can return a smaller limit.
+
+For a standalone card check, provide `order` or `currency_id` with the card details. When submitting a card through an order, the URL already identifies the order.
 
 Save the reservation UUID before uploading. If the transfer times out, call `$client->files->status($uuid)` before sending another copy. A pending reservation with no extensions and a zero byte limit cannot accept a file.
 

@@ -16,7 +16,8 @@ use SensitiveParameter;
 final readonly class Card extends Body
 {
     /**
-     * Preserves card formatting, optional order scope and photo ordering.
+     * Preserves card formatting and photo ordering. Supply an order or currency
+     * for standalone submissions. A nested card can inherit its order from the path.
      *
      * @param string $cardNumber Number as supplied by the customer, including any formatting.
      * @param string $fileIntent Committed intent UUID for the primary card photograph.
@@ -25,7 +26,7 @@ final readonly class Card extends Body
      * @param string|null $name Cardholder name entered on the verification form.
      * @param list<string>|null $additionalFileIntents
      *
-     * @throws InputException For invalid or reused intent UUIDs, or more than five extra images.
+     * @throws InputException For invalid references, oversized fields or more than five extra images.
      */
     public function __construct(
         #[SensitiveParameter] string $cardNumber,
@@ -37,11 +38,11 @@ final readonly class Card extends Body
     ) {
         Guard::uploadGroups([[$fileIntent], $additionalFileIntents ?? []], 5);
         parent::__construct([
-            'card_number' => Guard::text($cardNumber),
+            'card_number' => Guard::text($cardNumber, 255),
             'file_intent' => $fileIntent,
-            'order' => $order,
+            'order' => $order === null ? null : Guard::text($order, 128),
             'currency_id' => Guard::optionalId($currencyId),
-            'name' => $name,
+            'name' => Guard::optionalText($name, 255),
             'additional_file_intents' => $additionalFileIntents,
         ]);
     }

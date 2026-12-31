@@ -16,7 +16,6 @@ use stdClass;
  * Check availability and limits before allowing the customer to select it.
  *
  * @see ExchangeQuote
- * @see ExchangeRouteDetail
  * @see OperationContract
  * @see \IEXExchanger\Sdk\Resources\Catalog::route()
  */

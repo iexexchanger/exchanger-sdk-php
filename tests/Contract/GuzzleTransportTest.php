@@ -208,6 +208,8 @@ final class GuzzleTransportTest extends TestCase
                 self::assertSame(429, $error->meta->httpStatus);
                 self::assertSame('11', $error->meta->retryAfter);
                 self::assertSame('fixture_limit', $error->errorCode);
+                self::assertNull($error->details);
+                self::assertSame(['code' => 'fixture_limit', 'details' => null], get_object_vars($error->error));
                 self::assertSame('req-rate-limit', $error->meta->requestId);
             }
         });

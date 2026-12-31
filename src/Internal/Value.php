@@ -140,6 +140,27 @@ final class Value
     }
 
     /**
+     * Checks a closed set of wire values without normalizing case or spelling.
+     *
+     * @template T of string
+     * @param mixed $value
+     * @param non-empty-list<T> $choices
+     * @return T
+     *
+     * @throws ProtocolException If the field does not identify a supported choice.
+     */
+    public static function choice(#[SensitiveParameter] mixed $value, array $choices): string
+    {
+        foreach ($choices as $choice) {
+            if ($value === $choice) {
+                return $choice;
+            }
+        }
+
+        throw new ProtocolException('Unexpected API choice.');
+    }
+
+    /**
      * Distinguishes a required monetary value from an empty string. Preserve
      * zeroes and scale even when the amount exceeds native numeric precision.
      *

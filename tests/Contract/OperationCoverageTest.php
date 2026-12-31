@@ -84,7 +84,7 @@ final class OperationCoverageTest extends TestCase
             'state' => 1,
             'code' => 422,
             'message' => 'Contract probe',
-            'error' => ['code' => 'sdk_contract_probe'],
+            'error' => ['code' => 'sdk_contract_probe', 'details' => null],
             'meta' => [
                 'request_id' => 'req-1',
                 'correlation_id' => 'corr-1',
@@ -140,14 +140,14 @@ final class OperationCoverageTest extends TestCase
         $card = new Input\Card('4111111111111111', '70df4c90-2e0c-4f51-bf22-675fb00c6210');
         $arguments = array_values($operation['path_parameters']);
         $input = match ($binding['service'].'.'.$binding['method']) {
-            'catalog.resolve' => Input\Route::pair('XTS', 'USD'),
+            'catalog.resolve', 'catalog.capabilities' => Input\Route::pair('XTS', 'USD'),
             'exchange.quote' => $quote,
             'exchange.simulate', 'exchange.preflight', 'exchange.submit' => new Input\NewOrder($quote),
             'orders.confirm' => 'paid',
             'verification.requirements' => 'fixture-order',
             'verification.submit' => new Input\Verification(card: $card),
             'verification.submitIdentity' => new Input\Identity(['name' => 'Synthetic']),
-            'verification.submitCard' => $card,
+            'verification.submitCard' => new Input\Card('4111111111111111', '70df4c90-2e0c-4f51-bf22-675fb00c6210', currencyId: 101),
             'files.begin' => new Input\Intent('identity_verification'),
             'payments.attachReceipt', 'files.commit', 'files.attachField' => new Upload('fixture.txt', 'synthetic upload', 'text/plain'),
             'account.review' => new Input\Review('Example', 'Synthetic review', trackingId: 'fixture'),

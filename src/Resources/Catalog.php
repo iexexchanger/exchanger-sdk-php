@@ -191,14 +191,14 @@ final readonly class Catalog
     /**
      * Looks up operation details using a route ID or a complete source and destination pair.
      *
-     * Use a selector when the customer supplied currency codes or identifiers instead of a
-     * route number. Read the resolved route ID from the response before requesting its
-     * capabilities. An incomplete pair cannot identify a direction.
+     * Use the resolved route, pricing terms and form definitions to prepare a draft.
+     * Keep the snapshot with the direction it describes and refresh stale terms before
+     * asking the customer to confirm them. The same selector also works for capabilities().
      *
      * @param Input\Route $selector One route ID or the two sides of a currency pair in give and receive
      *     order.
      * @param Options|null $options
-     * @return Response<Model\ExchangeRouteDetail>
+     * @return Response<Model\OperationContract>
      *
      * @throws \IEXExchanger\Sdk\Exception\InputException
      * @throws \IEXExchanger\Sdk\Exception\ApiException The selected currencies must resolve to an
@@ -216,8 +216,8 @@ final readonly class Catalog
             Operation::CatalogResolve,
             Value::matchingId(
                 Guard::routeId($selector->parameters()),
-                Model\ExchangeRouteDetail::decode(...),
-                static fn (Model\ExchangeRouteDetail $result): int => $result->route->id,
+                Model\OperationContract::decode(...),
+                static fn (Model\OperationContract $result): int => $result->route->id,
             ),
             query: $selector->parameters(),
             options: $options,
@@ -225,48 +225,13 @@ final readonly class Catalog
     }
 
     /**
-     * Retrieves the operation contract and route details for a known direction ID.
-     *
-     * Use the published pricing choices and form definitions when constructing a draft.
-     * Preserve any returned snapshot with the direction it describes. Refresh stale terms
-     * before asking the customer to confirm them.
-     *
-     * @param int $route Positive identifier of the selected direction.
-     * @param Options|null $options
-     * @return Response<Model\ExchangeRouteDetail>
-     *
-     * @throws \IEXExchanger\Sdk\Exception\InputException
-     * @throws \IEXExchanger\Sdk\Exception\ApiException The requested route must still expose an active
-     *     operation contract.
-     * @throws \IEXExchanger\Sdk\Exception\ProtocolException
-     * @throws \IEXExchanger\Sdk\Exception\TransportException
-     *
-     * @see Exchange::quote()
-     */
-    public function details(
-        #[SensitiveParameter] int $route,
-        #[SensitiveParameter] ?Options $options = null,
-    ): Response {
-        return $this->session->request(
-            Operation::CatalogDetails,
-            Value::matchingId(
-                $route,
-                Model\ExchangeRouteDetail::decode(...),
-                static fn (Model\ExchangeRouteDetail $result): int => $result->route->id,
-            ),
-            path: ['route' => Guard::positive($route)],
-            options: $options,
-        );
-    }
-
-    /**
-     * Reads the available actions, field definitions and upload rules for a route ID.
+     * Reads the available actions, field definitions and upload rules for a route or currency pair.
      *
      * Evaluate conditional requirements using answers from the same field group. Fields can
      * share keys across groups. Refresh the matrix when the form revision changes and run
      * preflight again before submission.
      *
-     * @param int $route Positive identifier of the selected direction.
+     * @param Input\Route $selector One route ID or both currency sides in give and receive order.
      * @param Options|null $options
      * @return Response<Model\RouteCapabilities>
      *
@@ -276,86 +241,21 @@ final readonly class Catalog
      * @throws \IEXExchanger\Sdk\Exception\ProtocolException
      * @throws \IEXExchanger\Sdk\Exception\TransportException
      *
+     * @see Catalog::resolve()
      * @see Exchange::preflight()
      */
     public function capabilities(
-        #[SensitiveParameter] int $route,
+        #[SensitiveParameter] Input\Route $selector,
         #[SensitiveParameter] ?Options $options = null,
     ): Response {
         return $this->session->request(
             Operation::CatalogCapabilities,
             Value::matchingId(
-                $route,
+                Guard::routeId($selector->parameters()),
                 Value::field('capabilities', Model\RouteCapabilities::decode(...)),
                 static fn (Model\RouteCapabilities $result): int => $result->routeId,
             ),
-            path: ['route' => Guard::positive($route)],
-            options: $options,
-        );
-    }
-
-    /**
-     * Reads route details by the numeric IDs of the give and receive currencies.
-     *
-     * The order of the identifiers determines the direction. Use the route and contract
-     * returned for this pair rather than applying the reverse direction's rates or limits. A
-     * missing pair requires a new catalog selection.
-     *
-     * @param int $from ID of the currency the customer gives.
-     * @param int $to ID of the currency the customer receives.
-     * @param Options|null $options
-     * @return Response<Model\ExchangeRouteDetail>
-     *
-     * @throws \IEXExchanger\Sdk\Exception\InputException
-     * @throws \IEXExchanger\Sdk\Exception\ApiException The selected currency IDs must form an active pair
-     *     in the requested direction.
-     * @throws \IEXExchanger\Sdk\Exception\ProtocolException
-     * @throws \IEXExchanger\Sdk\Exception\TransportException
-     *
-     * @see Catalog::resolve()
-     */
-    public function pairDetails(
-        #[SensitiveParameter] int $from,
-        #[SensitiveParameter] int $to,
-        #[SensitiveParameter] ?Options $options = null,
-    ): Response {
-        return $this->session->request(
-            Operation::CatalogPairDetails,
-            Model\ExchangeRouteDetail::decode(...),
-            path: ['from' => Guard::positive($from), 'to' => Guard::positive($to)],
-            options: $options,
-        );
-    }
-
-    /**
-     * Resolves the operation matrix for an ordered pair of currency IDs.
-     *
-     * Use the returned route ID and field groups together when preparing a form. Check file
-     * restrictions and available actions again if the customer changes either side.
-     * Unsupported pairs can fail even when both currencies are listed.
-     *
-     * @param int $from ID of the currency the customer gives.
-     * @param int $to ID of the currency the customer receives.
-     * @param Options|null $options
-     * @return Response<Model\RouteCapabilities>
-     *
-     * @throws \IEXExchanger\Sdk\Exception\InputException
-     * @throws \IEXExchanger\Sdk\Exception\ApiException The server can reject a pair for which it has no
-     *     applicable operation matrix.
-     * @throws \IEXExchanger\Sdk\Exception\ProtocolException
-     * @throws \IEXExchanger\Sdk\Exception\TransportException
-     *
-     * @see Catalog::pairDetails()
-     */
-    public function pairCapabilities(
-        #[SensitiveParameter] int $from,
-        #[SensitiveParameter] int $to,
-        #[SensitiveParameter] ?Options $options = null,
-    ): Response {
-        return $this->session->request(
-            Operation::CatalogPairCapabilities,
-            Value::field('capabilities', Model\RouteCapabilities::decode(...)),
-            path: ['from' => Guard::positive($from), 'to' => Guard::positive($to)],
+            query: $selector->parameters(),
             options: $options,
         );
     }

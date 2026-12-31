@@ -17,7 +17,6 @@ use stdClass;
  * customer.
  *
  * @see \IEXExchanger\Sdk\Resources\Catalog::capabilities()
- * @see \IEXExchanger\Sdk\Resources\Catalog::pairCapabilities()
  */
 final readonly class RouteCapabilities extends Record
 {
@@ -25,21 +24,21 @@ final readonly class RouteCapabilities extends Record
 
     public int $routeId;
 
-    public ?stdClass $status;
+    public stdClass $status;
 
     /**
      * @var array<array-key, RouteCapabilityAction>
      */
     public array $actions;
 
-    public ?stdClass $amounts;
+    public stdClass $amounts;
 
-    public ?RouteCapabilitiesRate $rate;
+    public RouteCapabilitiesRate $rate;
 
     /**
-     * @var list<RouteCapabilityField>|null
+     * @var list<RouteCapabilityField>
      */
-    public ?array $fields;
+    public array $fields;
 
     public ?ExchangeDynamicFields $dynamicFields;
 
@@ -71,11 +70,11 @@ final readonly class RouteCapabilities extends Record
         parent::__construct($raw);
         $this->version = Value::text($raw->version ?? null);
         $this->routeId = Value::integer($raw->route_id ?? null);
-        $this->status = isset($raw->status) ? Value::object($raw->status) : null;
+        $this->status = Value::object($raw->status ?? null);
         $this->actions = Value::entries($raw->actions ?? null, RouteCapabilityAction::decode(...));
-        $this->amounts = isset($raw->amounts) ? Value::object($raw->amounts) : null;
-        $this->rate = isset($raw->rate) ? RouteCapabilitiesRate::decode($raw->rate) : null;
-        $this->fields = isset($raw->fields) ? Value::items($raw->fields, RouteCapabilityField::decode(...)) : null;
+        $this->amounts = Value::object($raw->amounts ?? null);
+        $this->rate = RouteCapabilitiesRate::decode($raw->rate ?? null);
+        $this->fields = Value::items($raw->fields ?? null, RouteCapabilityField::decode(...));
         $this->dynamicFields = isset($raw->dynamic_fields) ? ExchangeDynamicFields::decode($raw->dynamic_fields) : null;
         $this->requirements = isset($raw->requirements) ? VerificationRequirements::decode($raw->requirements) : null;
         $this->files = isset($raw->files) ? RouteCapabilitiesFiles::decode($raw->files) : null;
@@ -85,8 +84,7 @@ final readonly class RouteCapabilities extends Record
         Value::sameId(
             $this->routeId,
             $this->snapshot->routeId,
-            $this->operationContract?->route?->id,
-            $this->operationContract?->snapshot?->routeId,
+            $this->operationContract?->route->id,
             $this->requirements?->routeId,
         );
     }

@@ -6,6 +6,7 @@ namespace IEXExchanger\Sdk\Model;
 
 use IEXExchanger\Sdk\Exception\ProtocolException;
 use IEXExchanger\Sdk\Internal\Record;
+use IEXExchanger\Sdk\Internal\Value;
 use SensitiveParameter;
 use stdClass;
 
@@ -18,11 +19,13 @@ use stdClass;
  */
 final readonly class RateRules extends Record
 {
+    public ?string $description;
+
     public ExchangeSelectorFees $selectorFees;
 
     /**
-     * Extracts selector_fees from the route's pricing rules through the
-     * ExchangeSelectorFees decoder.
+     * Reads the optional explanation of the route's pricing choices
+     * separately from the list of fee identifiers accepted by a quote.
      *
      * The fee selection object must be present even when the route offers no optional
      * charges.
@@ -33,6 +36,7 @@ final readonly class RateRules extends Record
     protected function __construct(#[SensitiveParameter] stdClass $raw)
     {
         parent::__construct($raw);
+        $this->description = isset($raw->description) ? Value::text($raw->description) : null;
         $this->selectorFees = ExchangeSelectorFees::decode($raw->selector_fees ?? null);
     }
 }

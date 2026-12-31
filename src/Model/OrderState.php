@@ -17,7 +17,6 @@ use stdClass;
  *
  * @see ExchangeOrderStatusSummary
  * @see Order
- * @see OrderStatus
  */
 final readonly class OrderState extends Record
 {

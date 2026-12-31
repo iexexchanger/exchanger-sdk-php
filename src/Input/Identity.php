@@ -17,17 +17,23 @@ use SensitiveParameter;
 final readonly class Identity extends Body
 {
     /**
-     * Uses explicit maps for both answer groups, including empty form sections.
+     * Supply answers, document groups or both. Each section is serialized as
+     * a JSON object so a form with only documents can keep an empty answer map.
      *
      * @param array<string, scalar|array<mixed>|null> $fields
      * @param array<string, list<string>> $fileIntentsByField
      *
-     * @throws InputException For invalid or reused UUIDs, more than 80 fields, 30 document keys or ten intents per key.
+     * @throws InputException For an empty submission, invalid or reused UUIDs,
+     *                        more than 80 fields, 30 document keys or ten intents per key.
      */
     public function __construct(
         #[SensitiveParameter] array $fields = [],
         #[SensitiveParameter] array $fileIntentsByField = [],
     ) {
+        if ($fields === [] && $fileIntentsByField === []) {
+            throw new InputException('Supply at least one answer or document field.');
+        }
+
         $intents = Guard::map($fileIntentsByField, 30);
         Guard::uploadGroups($fileIntentsByField, 10);
         parent::__construct([

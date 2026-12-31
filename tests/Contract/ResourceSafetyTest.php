@@ -61,7 +61,38 @@ final class ResourceSafetyTest extends TestCase
         $quote = new Input\Quote('0.001000', Input\Route::id(10));
         yield 'float in saved quote' => [static fn (Exchanger $client) => $client->exchange->quote('{"amount":1.20,"route_id":1}')];
         yield 'exponent in saved order' => [static fn (Exchanger $client) => $client->exchange->submit('{"amount":"1e3"}', 'order-replay')];
-        yield 'oversize JSON' => [static fn (Exchanger $client) => $client->exchange->preflight(new Input\NewOrder($quote, incomeAccount: str_repeat('x', 513)))];
+        yield 'oversize JSON' => [static fn (Exchanger $client) => $client->exchange->preflight(new Input\NewOrder($quote, fieldsIn: ['text' => str_repeat('x', 513)]))];
+        yield 'long sending code' => [static fn () => Input\Route::pair(str_repeat('x', 65), 'USD')];
+        yield 'long receiving code' => [static fn () => Input\Route::pair('USD', str_repeat('x', 65))];
+        yield 'long source account' => [static fn () => new Input\NewOrder($quote, incomeAccount: str_repeat('x', 256))];
+        yield 'long destination account' => [static fn () => new Input\NewOrder($quote, outcomeAccount: str_repeat('x', 256))];
+        yield 'non-boolean typed agreement' => [static fn () => (new \ReflectionClass(Input\Quote::class))->newInstanceArgs([
+            'amount' => '10', 'route' => Input\Route::id(1), 'checkboxAgreements' => ['terms' => 1],
+        ])];
+        foreach ([
+            'sending code' => ['from' => str_repeat('x', 65), 'to' => 'USD'],
+            'receiving code' => ['to' => str_repeat('x', 65), 'from' => 'USD'],
+            'city type' => ['city_id' => '1'],
+            'city value' => ['city_id' => 0],
+            'card flag' => ['card_verification_required' => 1],
+            'agreements list' => ['checkbox_agreements' => []],
+            'agreements null' => ['checkbox_agreements' => null],
+            'agreement value' => ['checkbox_agreements' => ['terms' => 1]],
+            'promotion type' => ['promo_code' => 1],
+            'promotion size' => ['promo_code' => str_repeat('x', 65)],
+        ] as $label => $fields) {
+            $fields += isset($fields['from']) ? [] : ['route_id' => 1];
+            $saved = json_encode(['amount' => '1'] + $fields, JSON_THROW_ON_ERROR);
+            yield 'invalid saved quote '.$label => [static fn (Exchanger $client) => $client->exchange->quote($saved)];
+        }
+        foreach ([
+            'country' => 'USA', 'device_type' => str_repeat('x', 33), 'income_account' => str_repeat('x', 256),
+            'outcome_account' => str_repeat('x', 256), 'fields_in' => [], 'fields_out' => true,
+            'direction_fields' => 'text', 'user_fields' => 1, 'extra_out' => [true],
+        ] as $field => $value) {
+            $saved = json_encode(['route_id' => 1, 'amount' => '1', $field => $value], JSON_THROW_ON_ERROR);
+            yield 'invalid saved order '.$field => [static fn (Exchanger $client) => $client->exchange->submit($saved, 'order-replay')];
+        }
         yield 'empty order key' => [static fn (Exchanger $client) => $client->exchange->submit(new Input\NewOrder($quote), '')];
         yield 'invalid saved payout' => [static fn (Exchanger $client) => $client->payouts->request('{"wallet":"destination","amount":0.12,"currency_id":1}', 'payout-replay')];
         yield 'mistyped payout amount' => [static fn (Exchanger $client) => $client->payouts->request('{"wallet":"destination","amout":"1.00","currency_id":1}', 'payout-replay')];
@@ -90,6 +121,13 @@ final class ResourceSafetyTest extends TestCase
         yield 'missing currency' => [static fn (Exchanger $client) => $client->exchange->submit('{"amount":"1","from_currency_id":2}', 'order-replay')];
         yield 'ambiguous currency' => [static fn (Exchanger $client) => $client->exchange->preflight('{"amount":"1","from":"USD","from_currency_id":2,"to":"EUR"}')];
         yield 'absent selector' => [static fn (Exchanger $client) => $client->exchange->preflight('{"amount":"1","snapshot":{"route_id":1}}')];
+        foreach (['0', '1', '"0"', '"1"', '"Fixed"', '"floating "'] as $mode) {
+            $saved = '{"route_id":1,"amount":"1","type_rate":'.$mode.'}';
+            yield 'unsupported rate in quote '.$mode => [static fn (Exchanger $client) => $client->exchange->quote($saved)];
+            yield 'unsupported rate in preflight '.$mode => [static fn (Exchanger $client) => $client->exchange->preflight($saved)];
+            yield 'unsupported rate in simulation '.$mode => [static fn (Exchanger $client) => $client->exchange->simulate($saved)];
+            yield 'unsupported rate in order '.$mode => [static fn (Exchanger $client) => $client->exchange->submit($saved, 'order-replay')];
+        }
         yield 'saved rate out of range' => [static fn (Exchanger $client) => $client->exchange->quote('{"amount":"1","route_id":1,"type_rate":2}')];
         yield 'saved boolean rate' => [static fn (Exchanger $client) => $client->exchange->simulate('{"amount":"1","route_id":1,"type_rate":true}')];
         yield 'fee object in a quote' => [static fn (Exchanger $client) => $client->exchange->quote('{"amount":"1","route_id":1,"selected_fees":{"0":{"id":7}}}')];
@@ -113,6 +151,19 @@ final class ResourceSafetyTest extends TestCase
             $saved = json_encode(['amount' => '1.00', 'route_id' => 1, 'handover' => $handover], JSON_THROW_ON_ERROR);
             yield 'handover '.$problem => [static fn (Exchanger $client) => $client->exchange->submit($saved, 'order-replay')];
         }
+        $fees = array_map(static fn (int $id): Input\Fee => new Input\Fee($id), range(1, 129));
+        $savedFees = json_encode([
+            'amount' => '1', 'route_id' => 1,
+            'selected_fees' => array_map(static fn (Input\Fee $fee): array => $fee->fields(), $fees),
+        ], JSON_THROW_ON_ERROR);
+        yield 'excessive typed fees' => [static fn () => new Input\Quote('1', Input\Route::id(1), selectedFees: $fees)];
+        yield 'excessive saved quote fees' => [static fn () => Input\Quote::prepare($savedFees, 16_384)];
+        yield 'excessive saved order fees' => [static fn () => Input\NewOrder::prepare($savedFees, 16_384)];
+        foreach (['sparse' => [1 => new Input\Fee(1)], 'unexpected element in' => [['id' => 1]]] as $label => $invalidFees) {
+            yield $label.' typed fees' => [static fn () => (new \ReflectionClass(Input\Quote::class))->newInstanceArgs([
+                'amount' => '10', 'route' => Input\Route::id(1), 'selectedFees' => $invalidFees,
+            ])];
+        }
         yield 'unsupported fee scope' => [static fn () => new Input\Fee(7, 'route')];
         yield 'invisible form key' => [static fn () => new Input\NewOrder($quote, fieldsOut: ["\0hidden" => 'destination'])->json()];
         yield 'amount precision' => [static fn () => new Input\Payout(1, 'destination', '0.0000000000000000001')];
@@ -121,6 +172,12 @@ final class ResourceSafetyTest extends TestCase
         yield 'invalid review scores' => [static fn () => new Input\Review(self::CANARY, 'text', trackingId: 'id', rating: 6)];
         yield 'ambiguous review' => [static fn () => new Input\Review(self::CANARY, 'text', orderId: 1, trackingId: 'id')];
         yield 'missing checkout context' => [static fn (Exchanger $client) => $client->verification->requirements()];
+        yield 'order and route' => [static fn (Exchanger $client) => $client->verification->requirements(order: '15', routeId: 7)];
+        yield 'order and partial pair' => [static fn (Exchanger $client) => $client->verification->requirements(order: '15', incomePaymentSystem: 1)];
+        yield 'order and payment pair' => [static fn (Exchanger $client) => $client->verification->requirements(order: '15', incomePaymentSystem: 1, outcomePaymentSystem: 2)];
+        yield 'route and partial pair' => [static fn (Exchanger $client) => $client->verification->requirements(routeId: 7, outcomePaymentSystem: 2)];
+        yield 'route and payment pair' => [static fn (Exchanger $client) => $client->verification->requirements(routeId: 7, incomePaymentSystem: 1, outcomePaymentSystem: 2)];
+        yield 'empty identity sections' => [static fn () => new Input\Identity(fields: [], fileIntentsByField: [])];
         yield 'missing receiving system' => [static fn (Exchanger $client) => $client->verification->requirements(incomePaymentSystem: 1)];
         yield 'missing sending system' => [static fn (Exchanger $client) => $client->verification->requirements(outcomePaymentSystem: 2)];
         yield 'blank order' => [static fn (Exchanger $client) => $client->verification->requirements(' ')];
@@ -128,6 +185,20 @@ final class ResourceSafetyTest extends TestCase
         yield 'oversized order' => [static fn (Exchanger $client) => $client->verification->requirements(str_repeat('x', 129))];
         yield 'no verification' => [static fn () => new Input\Verification()];
         $uuid = self::pendingIntent()['uuid'];
+        yield 'standalone card without context' => [static fn (Exchanger $client) => $client->verification->submitCard(new Input\Card(self::CANARY, $uuid))];
+        yield 'standalone card blank order' => [static fn (Exchanger $client) => $client->verification->submitCard(new Input\Card(self::CANARY, $uuid, order: ' '))];
+        yield 'long card order' => [static fn () => new Input\Card(self::CANARY, $uuid, order: str_repeat('x', 129))];
+        yield 'long card number' => [static fn () => new Input\Card(str_repeat('x', 256), $uuid)];
+        yield 'long card name' => [static fn () => new Input\Card(self::CANARY, $uuid, name: str_repeat('x', 256))];
+        yield 'order intent without resource id' => [static fn () => new Input\Intent('card_verification', resourceType: 'order')];
+        yield 'order intent with empty resource id' => [static fn () => new Input\Intent('identity_verification', resourceType: 'order', resourceId: '')];
+        yield 'order intent with blank resource id' => [static fn () => new Input\Intent('card_verification', resourceType: " order\t", resourceId: " \t")];
+        yield 'small upload limit' => [static fn () => new Input\Intent('card_verification', maxBytes: 1023)];
+        yield 'long resource type' => [static fn () => new Input\Intent('card_verification', resourceType: str_repeat('x', 65))];
+        yield 'long resource id' => [static fn () => new Input\Intent('card_verification', resourceId: str_repeat('x', 129))];
+        yield 'long field key' => [static fn () => new Input\Intent('card_verification', fieldKey: str_repeat('x', 129))];
+        yield 'long extension' => [static fn () => new Input\Intent('card_verification', allowedExtensions: [str_repeat('x', 17)])];
+        yield 'empty subscription change' => [static fn () => new Input\ChangeSubscription()];
         yield 'reused photo' => [static fn () => new Input\Card(self::CANARY, $uuid, additionalFileIntents: [strtoupper($uuid)])];
         yield 'reused identity document' => [static fn () => new Input\Identity(fileIntentsByField: ['id' => [$uuid, strtoupper($uuid)]])];
         yield 'same upload in two fields' => [static fn () => new Input\Identity(fileIntentsByField: ['front' => [$uuid], 'back' => [$uuid]])];
@@ -156,6 +227,46 @@ final class ResourceSafetyTest extends TestCase
         yield 'oversized path' => [static fn (Exchanger $client) => $client->orders->summary(str_repeat('x', 4_097))];
         yield 'non-HTTPS webhook' => [static fn () => new Input\Subscription('name', 'http://example.test', ['api.test'])];
         yield 'non-HTTPS webhook update' => [static fn () => new Input\ChangeSubscription(url: 'http://example.test')];
+        $destination = 'https://example.test/';
+        $events = ['api.test'];
+        $longUrl = $destination.str_repeat('x', 501 - strlen($destination));
+        $longName = str_repeat('Ж', 81);
+        yield 'webhook name limit' => [static fn () => new Input\Subscription($longName, $destination, $events)];
+        yield 'webhook update name limit' => [static fn () => new Input\ChangeSubscription(name: $longName)];
+        yield 'webhook URL limit' => [static fn () => new Input\Subscription('name', $longUrl, $events)];
+        yield 'webhook update URL limit' => [static fn () => new Input\ChangeSubscription(url: $longUrl)];
+        yield 'webhook exact HTTPS prefix' => [static fn () => new Input\Subscription('name', 'HTTPS://example.test/', $events)];
+        foreach (['status' => 'inactive', 'payloadVersion' => 'v1'] as $field => $value) {
+            yield 'webhook update '.$field => [
+                static fn () => (new \ReflectionClass(Input\ChangeSubscription::class))->newInstanceArgs([$field => $value]),
+            ];
+        }
+        foreach ([
+            'event count' => array_fill(0, 51, 'api.test'),
+            'event length' => ['api.test', str_repeat('Ж', 121)],
+            'blank event' => [' '],
+        ] as $case => $selection) {
+            yield 'webhook '.$case => [static fn () => new Input\Subscription('name', $destination, $selection)];
+            yield 'webhook update '.$case => [static fn () => new Input\ChangeSubscription(events: $selection)];
+        }
+        yield 'webhook empty event list' => [static fn () => Input\Subscription::events([])];
+        yield 'webhook get identifier' => [static fn (Exchanger $client) => $client->subscriptions->get('42')];
+        yield 'webhook update identifier' => [static fn (Exchanger $client) => $client->subscriptions->update('42', new Input\ChangeSubscription(status: 'paused'))];
+        yield 'webhook delete identifier' => [static fn (Exchanger $client) => $client->subscriptions->unsubscribe('42')];
+        yield 'webhook rotation identifier' => [static fn (Exchanger $client) => $client->subscriptions->rotateSecret('42')];
+        yield 'webhook test identifier' => [static fn (Exchanger $client) => $client->subscriptions->test(new Input\TestNotification('42'))];
+        yield 'webhook empty test identifier' => [static fn () => new Input\TestNotification('')];
+        yield 'webhook empty sample event' => [static fn () => new Input\TestNotification(eventType: ' ')];
+        yield 'webhook event identifier' => [static fn (Exchanger $client) => $client->notifications->event('42')];
+        yield 'webhook delivery identifier' => [static fn (Exchanger $client) => $client->notifications->delivery('42')];
+        yield 'webhook retry identifier' => [static fn (Exchanger $client) => $client->notifications->retry('42')];
+        foreach (['endpoint_id', 'event_id'] as $field) {
+            foreach (['numeric' => 42, 'text' => '42', 'list' => [$uuid]] as $case => $value) {
+                yield 'webhook '.$case.' '.$field.' filter' => [
+                    static fn (Exchanger $client) => $client->notifications->deliveries(new Page(filter: [$field => $value])),
+                ];
+            }
+        }
         yield 'nonpositive maximum' => [static fn (Exchanger $client) => iterator_to_array($client->catalog->routePages(-1))];
     }
 
@@ -170,7 +281,7 @@ final class ResourceSafetyTest extends TestCase
             'state' => 1,
             'code' => 422,
             'message' => 'Synthetic rejection',
-            'error' => ['code' => 'example'],
+            'error' => ['code' => 'example', 'details' => null],
             'meta' => [
                 'request_id' => 'request-id',
                 'correlation_id' => 'correlation-id',
@@ -202,7 +313,7 @@ final class ResourceSafetyTest extends TestCase
             self::assertSame($key, $request->getHeaderLine('Idempotency-Key'));
         }
 
-        foreach (['0', '1', '"0"', '"1"', '"fixed"', '"floating"', 'null'] as $rate) {
+        foreach (['"fixed"', '"floating"', 'null'] as $rate) {
             $bytes = ' {"amount":"001.00", "from":"USD", "to_currency_id":12, "type_rate":'.$rate
                 .', "selected_fees":[{"id":7,"scope":"common"}], "checkbox_agreements":{"email":false}} ';
             $mock->append(new Response(422, [], $rejection));
@@ -263,6 +374,66 @@ final class ResourceSafetyTest extends TestCase
     }
 
     /**
+     * All 128 selected fees must survive both calculation and submission.
+     * Keep the request budget above the list size to isolate the item limit.
+     *
+     * @return void
+     */
+    public function testFeeLimitIsInclusiveForTypedAndSavedRequests(): void
+    {
+        $fees = array_map(static fn (int $id): Input\Fee => new Input\Fee($id), range(1, 128));
+        $quote = new Input\Quote('1.00', Input\Route::id(1), selectedFees: $fees);
+        $order = new Input\NewOrder($quote, incomeAccount: 'source');
+        $quoteBytes = ' '.$quote->json().' ';
+        $orderBytes = ' '.$order->json().' ';
+        $selected = $order->fields()['selected_fees'];
+        self::assertIsArray($selected);
+        self::assertCount(128, $selected);
+        self::assertSame(['id' => 128], $selected[127]);
+        self::assertSame($quoteBytes, Input\Quote::prepare($quoteBytes, 16_384)['json']);
+        self::assertSame($orderBytes, Input\NewOrder::prepare($orderBytes, 16_384)['json']);
+    }
+
+    /**
+     * Order checks use trimmed values only for validation. The caller's
+     * original references must survive serialization for signing.
+     *
+     * @return void
+     */
+    public function testOrderIntentPreservesReferencesAndOtherResourceTypes(): void
+    {
+        $intent = new Input\Intent('card_verification', resourceType: ' order ', resourceId: ' 0012 ');
+        self::assertSame(' order ', $intent->fields()['resource_type']);
+        self::assertSame(' 0012 ', $intent->fields()['resource_id']);
+
+        $other = new Input\Intent('identity_verification', resourceType: 'ORDER');
+        self::assertArrayNotHasKey('resource_id', $other->fields());
+    }
+
+    /**
+     * Counts characters independently of their signed UTF-8 byte length.
+     * Saved requests keep explicit nulls and the original JSON spacing.
+     *
+     * @return void
+     */
+    public function testExchangeAndUploadBoundariesPreserveValidInputs(): void
+    {
+        $code = str_repeat('Ж', 64);
+        $account = str_repeat('Ж', 255);
+        $quote = new Input\Quote('1.00', Input\Route::pair($code, 7), promoCode: $code);
+        $order = new Input\NewOrder($quote, $account, $account, deviceType: str_repeat('Ж', 32));
+        self::assertSame($order->json(), Input\NewOrder::prepare($order->json(), 8_192)['json']);
+        self::assertSame($quote->json(), Input\Quote::prepare($quote->json(), 8_192)['json']);
+        $bytes = ' { "route_id": 1, "amount": "1.00", "city_id": null, "type_rate": null, "promo_code": null,'
+            .' "card_verification_required": null, "country": null, "income_account": null, "outcome_account": null,'
+            .' "fields_in": null, "fields_out": null, "user_fields": null, "direction_fields": null, "extra_out": null,'
+            .' "outcome_amount": null, "device_type": null, "handover": null, "snapshot": null } ';
+        self::assertSame($bytes, Input\NewOrder::prepare($bytes, 512)['json']);
+        $intent = new Input\Intent('card_verification', $code, $code.$code, $code.$code, [str_repeat('Ж', 16)], 1024);
+        self::assertSame(1024, $intent->fields()['max_bytes']);
+    }
+
+    /**
      * Pairs each malformed object with its real resource entry point.
      * Nullable fields still require a key whenever the wire contract says so.
      *
@@ -277,7 +448,12 @@ final class ResourceSafetyTest extends TestCase
             'generated_at' => '2026-12-31T08:15:00Z', 'expires_at' => '2026-12-31T08:30:00Z',
         ];
         $pricing = [
-            'quote' => ['route' => $route, 'amounts' => ['give' => '10', 'receive' => '8'], 'rate' => ['value' => '0.8']],
+            'quote' => [
+                'route' => $route,
+                'amounts' => ['give' => '10', 'receive' => '8'],
+                'rate' => ['value' => '0.8', 'modes' => (object) []],
+                'selector_fees' => ['mode' => 'single', 'options' => []],
+            ],
             'snapshot' => $snapshot,
         ];
         $verification = ['required' => false, 'current' => ['key' => 'not_submitted', 'label' => '', 'is_final_approved' => false]];
@@ -285,14 +461,14 @@ final class ResourceSafetyTest extends TestCase
         unset($identity['source']);
         yield 'identity missing manual source' => [
             ['verification' => $identity],
-            static fn (Exchanger $client) => $client->verification->submitIdentity(new Input\Identity()),
+            static fn (Exchanger $client) => $client->verification->submitIdentity(new Input\Identity(['full_name' => 'Synthetic'])),
         ];
         yield 'wrong source in order identity' => [
             [
                 'submitted' => ['identity' => ['source' => 'other'] + $identity],
                 'requirements' => ['identity' => $verification, 'card' => $verification],
             ],
-            static fn (Exchanger $client) => $client->verification->submit('order', new Input\Verification(identity: new Input\Identity())),
+            static fn (Exchanger $client) => $client->verification->submit('order', new Input\Verification(identity: new Input\Identity(['full_name' => 'Synthetic']))),
         ];
         foreach ([null, ' ', '00001'] as $index => $invalid) {
             yield 'invalid public identity reference '.$index => [
@@ -309,7 +485,7 @@ final class ResourceSafetyTest extends TestCase
             $mismatched['status'][$key] = $value;
             yield 'identity disagrees with status '.$key => [
                 ['verification' => $mismatched],
-                static fn (Exchanger $client) => $client->verification->submitIdentity(new Input\Identity()),
+                static fn (Exchanger $client) => $client->verification->submitIdentity(new Input\Identity(['full_name' => 'Synthetic'])),
             ];
         }
         $unbound = $identity['status'];
@@ -323,10 +499,14 @@ final class ResourceSafetyTest extends TestCase
                 static fn (Exchanger $client) => $client->verification->identityActions('KYC-002'),
             ];
         }
+        $contract = [
+            'version' => 'operation-contract-v1', 'route' => $route, 'operation' => (object) [],
+            'snapshot' => $snapshot, 'contract' => (object) [],
+        ];
         $preflight = $pricing + [
-            'allowed' => true, 'can_create_order' => true, 'checks' => ['local' => 'passed', 'external' => 'deferred'],
+            'allowed' => true, 'checks' => ['local' => 'passed', 'external' => 'deferred'],
             'missing_fields' => [], 'validation_errors' => [], 'validation_issues' => [],
-            'operation_contract' => (object) [], 'requirements' => ['identity' => $verification, 'card' => $verification],
+            'operation_contract' => $contract, 'requirements' => ['identity' => $verification, 'card' => $verification],
         ];
         $payout = [
             'id' => 72, 'status' => 'pending', 'currency' => ['id' => 2, 'code' => 'USD'],
@@ -334,14 +514,55 @@ final class ResourceSafetyTest extends TestCase
             'wallet' => self::CANARY, 'created_at' => null,
         ];
         yield 'wrong catalog route' => [$route, static fn (Exchanger $client) => $client->catalog->route(1)];
-        yield 'wrong resolved route' => [['route' => $route], static fn (Exchanger $client) => $client->catalog->resolve(Input\Route::id(1))];
-        yield 'wrong route details' => [['route' => $route], static fn (Exchanger $client) => $client->catalog->details(1)];
+        yield 'wrong resolved route' => [$contract, static fn (Exchanger $client) => $client->catalog->resolve(Input\Route::id(1))];
+        yield 'empty operation contract version' => [
+            ['version' => ' '] + $contract,
+            static fn (Exchanger $client) => $client->catalog->resolve(Input\Route::id(2)),
+        ];
+        foreach (array_keys($contract) as $key) {
+            $incomplete = $contract;
+            unset($incomplete[$key]);
+            yield 'route contract without '.$key => [$incomplete, static fn (Exchanger $client) => $client->catalog->resolve(Input\Route::id(2))];
+        }
+        yield 'mismatched snapshot in resolved pair' => [
+            ['snapshot' => ['route_id' => 1] + $snapshot] + $contract,
+            static fn (Exchanger $client) => $client->catalog->resolve(Input\Route::pair(1, 2)),
+        ];
+        yield 'partial contract in preflight' => [
+            ['preflight' => ['operation_contract' => (object) []] + $preflight],
+            static fn (Exchanger $client) => $client->exchange->preflight('{"route_id":2,"amount":"10"}'),
+        ];
+        $capabilities = [
+            'version' => 'route-capabilities-v1', 'route_id' => 2, 'snapshot' => $snapshot,
+            'actions' => (object) [], 'endpoints' => (object) [],
+            'status' => (object) [], 'amounts' => (object) [], 'fields' => [],
+            'rate' => ['selector_fees' => ['mode' => 'single', 'title' => null, 'text' => null, 'options' => []]],
+        ];
+        foreach (['status', 'amounts', 'rate', 'fields'] as $key) {
+            $incomplete = $capabilities;
+            unset($incomplete[$key]);
+            yield 'capabilities without '.$key => [
+                ['capabilities' => $incomplete],
+                static fn (Exchanger $client) => $client->catalog->capabilities(Input\Route::id(2)),
+            ];
+        }
+        foreach (['operation_contract', 'requirements'] as $key) {
+            $incomplete = $preflight;
+            unset($incomplete[$key]);
+            yield 'preflight without '.$key => [
+                ['preflight' => $incomplete],
+                static fn (Exchanger $client) => $client->exchange->preflight('{"route_id":2,"amount":"10"}'),
+            ];
+        }
+        $incomplete = $pricing;
+        unset($incomplete['quote']['selector_fees']);
+        yield 'quote without selector fees' => [
+            $incomplete,
+            static fn (Exchanger $client) => $client->exchange->quote(new Input\Quote('10', Input\Route::id(2))),
+        ];
         yield 'wrong capabilities' => [
-            ['capabilities' => [
-                'version' => 'route-capabilities-v1', 'route_id' => 2, 'snapshot' => $snapshot,
-                'actions' => (object) [], 'endpoints' => (object) [],
-            ]],
-            static fn (Exchanger $client) => $client->catalog->capabilities(1),
+            ['capabilities' => $capabilities],
+            static fn (Exchanger $client) => $client->catalog->capabilities(Input\Route::id(1)),
         ];
         yield 'unrelated quote' => [
             $pricing,
@@ -660,6 +881,118 @@ final class ResourceSafetyTest extends TestCase
         }
         self::assertSame(self::CANARY, $file->token);
         self::assertStringContainsString('"user_fields":{"0":"'.self::CANARY.'"}', $order->json());
+    }
+
+    /**
+     * Both discovery requests must send the same route selector in the query.
+     * Only the details endpoint returns the operation contract directly.
+     * Capabilities also link the contract to their own route and snapshot.
+     *
+     * @return void
+     */
+    public function testRouteSelectorsAreSharedByResolveAndCapabilities(): void
+    {
+        $contract = [
+            'version' => 'operation-contract-v1',
+            'route' => ['id' => 2, 'status' => 1, 'is_enabled' => true],
+            'operation' => (object) [],
+            'snapshot' => [
+                'version' => 'route-snapshot-v1', 'route_id' => 2, 'hash' => str_repeat('a', 64),
+                'expiry_signature' => str_repeat('f', 64),
+                'generated_at' => '2026-12-31T08:15:00Z', 'expires_at' => '2026-12-31T08:30:00Z',
+            ],
+            'contract' => [
+                'quote_endpoint' => '/quote',
+                'preflight_endpoint' => '/check',
+                'order_endpoint' => '/submit',
+                'amount_side' => 'give',
+                'currency_fields' => ['from', 'to'],
+                'dynamic_fields' => (object) [],
+            ],
+        ];
+        $capabilities = [
+            'version' => 'route-capabilities-v1',
+            'route_id' => 2,
+            'actions' => (object) [],
+            'endpoints' => (object) [],
+            'snapshot' => $contract['snapshot'],
+            'status' => (object) [],
+            'amounts' => (object) [],
+            'fields' => [],
+            'rate' => ['selector_fees' => ['mode' => 'single', 'title' => null, 'text' => null, 'options' => []]],
+            'operation_contract' => $contract,
+        ];
+        foreach ([
+            'route_id=2' => Input\Route::id(2),
+            'from_currency_id=7&to_currency_id=8' => Input\Route::pair(7, 8),
+            'from=BTC&to=USD' => Input\Route::pair('BTC', 'USD'),
+            'from=BTC&to_currency_id=8' => Input\Route::pair('BTC', 8),
+            'from_currency_id=7&to=USD' => Input\Route::pair(7, 'USD'),
+        ] as $query => $selector) {
+            $mock = new MockHandler([
+                self::envelope($contract),
+                self::envelope(['capabilities' => $capabilities]),
+            ]);
+            $catalog = self::client($mock)->catalog;
+            $details = $catalog->resolve($selector)->data;
+            self::assertNotNull($mock->getLastRequest());
+            self::assertSame('GET', $mock->getLastRequest()->getMethod());
+            self::assertSame('/api/v3/private/exchange/routes/details?'.$query, $mock->getLastRequest()->getRequestTarget());
+            self::assertSame('operation-contract-v1', $details->version);
+            self::assertSame($details->route->id, $details->snapshot->routeId);
+            self::assertSame('/quote', $details->contract->quoteEndpoint);
+            self::assertSame('/check', $details->contract->preflightEndpoint);
+            self::assertSame('/submit', $details->contract->orderEndpoint);
+            self::assertSame('give', $details->contract->amountSide);
+            self::assertSame(['from', 'to'], $details->contract->currencyFields);
+            self::assertNotNull($details->contract->dynamicFields);
+
+            $form = $catalog->capabilities($selector)->data;
+            self::assertSame('GET', $mock->getLastRequest()->getMethod());
+            self::assertSame('/api/v3/private/exchange/routes/capabilities?'.$query, $mock->getLastRequest()->getRequestTarget());
+            self::assertSame($details->route->id, $form->routeId);
+            self::assertNotNull($form->operationContract);
+            self::assertSame($details->version, $form->operationContract->version);
+            self::assertSame('/quote', $form->operationContract->contract->quoteEndpoint);
+        }
+    }
+
+    /**
+     * Order detail carries amounts alongside its status. The polling resource
+     * needs only the public references, status flags and the update time.
+     *
+     * @return void
+     */
+    public function testOrderDetailsAndSummaryExposeTheSameStatus(): void
+    {
+        $identity = ['public_id' => 'EX-42', 'tracking_id' => null];
+        $state = [
+            'id' => 1, 'key' => 'paid', 'name' => 'Paid',
+            'is_final' => false, 'is_payment_flow' => false, 'is_problem' => false,
+        ];
+        $mock = new MockHandler([
+            self::envelope($identity + [
+                'id' => 42,
+                'status' => $state,
+                'amounts' => ['give' => '10.00', 'receive' => '9.50'],
+            ]),
+            self::envelope(['order' => $identity, 'status' => $state, 'updated_at' => null]),
+        ]);
+        $client = self::client($mock);
+        $orders = $client->orders;
+        $order = $orders->find('EX-42')->data;
+        self::assertNotNull($mock->getLastRequest());
+        self::assertSame('/api/v3/private/exchange/orders/EX-42', $mock->getLastRequest()->getUri()->getPath());
+        self::assertSame('paid', $order->status->key);
+        self::assertSame('9.50', $order->amounts->receive);
+
+        $summary = $orders->summary($order->publicId)->data;
+        self::assertSame('/api/v3/private/exchange/orders/EX-42/status-summary', $mock->getLastRequest()->getUri()->getPath());
+        self::assertSame($order->publicId, $summary->order->publicId);
+        self::assertSame($order->status->key, $summary->status->key);
+        self::assertNull($summary->updatedAt);
+        self::assertNotContains('get', get_class_methods($client->history));
+        self::assertNotContains('status', get_class_methods($orders));
     }
 
     /**

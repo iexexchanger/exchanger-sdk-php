@@ -112,7 +112,7 @@ if (
         'state' => 1,
         'message' => 'Request authentication failed.',
         'code' => 401,
-        'error' => ['code' => 'invalid_test_request', 'type' => 'invalid_test_request'],
+        'error' => ['code' => 'invalid_test_request', 'details' => null],
         'meta' => [
             'request_id' => 'req-loopback-rejected',
             'correlation_id' => 'corr-loopback-rejected',
@@ -202,7 +202,7 @@ if ($locale === 'rate-limit') {
         'state' => 1,
         'message' => 'Retry later.',
         'code' => 429,
-        'error' => ['code' => 'fixture_limit', 'type' => 'fixture_limit', 'details' => null],
+        'error' => ['code' => 'fixture_limit', 'details' => null],
         'meta' => [
             'request_id' => 'req-rate-limit',
             'correlation_id' => 'corr-rate-limit',

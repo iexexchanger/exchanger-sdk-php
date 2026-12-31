@@ -90,12 +90,11 @@ final readonly class Envelope
                 || trim($error->code) === '') {
                 throw new ProtocolException('Malformed API rejection.', $meta);
             }
-            $details = $error->details ?? null;
-            if ($details !== null && !$details instanceof stdClass && !(is_array($details) && array_is_list($details))) {
+            if (!property_exists($error, 'details') || ($error->details !== null && !$error->details instanceof stdClass)) {
                 throw new ProtocolException('Malformed API rejection.', $meta);
             }
 
-            throw new ApiException($error->code, $envelope->message, $details, $meta, $error);
+            throw new ApiException($error->code, $envelope->message, $error->details, $meta, $error);
         }
         $result = $envelope->result ?? null;
         if (($envelope->state ?? null) !== 0 || $meta->httpStatus < 200 || $meta->httpStatus >= 300

@@ -20,6 +20,11 @@ use stdClass;
 final class SavedExchange
 {
     /**
+     * The pricing engine must receive every selected fee, including on replay.
+     */
+    public const int MAX_SELECTED_FEES = 128;
+
+    /**
      * @var list<string> Selectors and pricing terms shared by quotes and orders.
      */
     private const array QUOTE_FIELDS = [
@@ -58,18 +63,53 @@ final class SavedExchange
 
         self::selector($body);
         Guard::amount($body->amount ?? null);
-        if (isset($body->outcome_amount)) {
-            Guard::amount($body->outcome_amount);
+        Guard::optionalText($body->promo_code ?? null, 64);
+        if (isset($body->city_id) && (!is_int($body->city_id) || $body->city_id < 1)) {
+            throw new InputException('Expected a positive city identifier.');
+        }
+        if (isset($body->card_verification_required) && !is_bool($body->card_verification_required)) {
+            throw new InputException('Expected a boolean card verification flag.');
+        }
+        if (property_exists($body, 'checkbox_agreements')) {
+            Guard::agreements($body->checkbox_agreements);
         }
         Guard::rateMode($body->type_rate ?? null);
         if (property_exists($body, 'selected_fees')) {
             self::fees($body->selected_fees);
         }
-        if (isset($body->handover)) {
-            self::handover($body->handover);
+        if ($order) {
+            self::orderFields($body);
         }
 
         return Guard::routeId($fields);
+    }
+
+    /**
+     * Checks the checkout fields and the shape of form groups. The route
+     * decides which nested keys are needed and how to interpret their values.
+     *
+     * @param stdClass $body
+     * @return void
+     *
+     * @throws InputException If a supplied checkout field does not match its wire type or limit.
+     */
+    private static function orderFields(#[SensitiveParameter] stdClass $body): void
+    {
+        Guard::optionalText($body->income_account ?? null, 255);
+        Guard::optionalText($body->outcome_account ?? null, 255);
+        Guard::optionalText($body->device_type ?? null, 32);
+        Guard::country($body->country ?? null);
+        if (isset($body->outcome_amount)) {
+            Guard::amount($body->outcome_amount);
+        }
+        if (isset($body->handover)) {
+            self::handover($body->handover);
+        }
+        foreach (['fields_in', 'fields_out', 'direction_fields', 'user_fields', 'extra_out'] as $group) {
+            if (isset($body->{$group}) && !$body->{$group} instanceof stdClass) {
+                throw new InputException('Expected an object for each order form group.');
+            }
+        }
     }
 
     /**
@@ -124,8 +164,11 @@ final class SavedExchange
             if (!$direct && $hasCode === $hasId) {
                 throw new InputException('Select each currency by one code or ID.');
             }
-            if ($hasCode && (!is_string($body->{$side}) || trim($body->{$side}) === '')) {
-                throw new InputException('Expected a currency code.');
+            if ($hasCode) {
+                if (!is_string($body->{$side})) {
+                    throw new InputException('Expected a currency code.');
+                }
+                Guard::text($body->{$side}, 64);
             }
             if ($hasId && (!is_int($body->{$id}) || $body->{$id} < 1)) {
                 throw new InputException('Expected a positive currency identifier.');
@@ -145,8 +188,8 @@ final class SavedExchange
      */
     private static function fees(#[SensitiveParameter] mixed $fees): void
     {
-        if (!is_array($fees) || !array_is_list($fees) || count($fees) > 1_024) {
-            throw new InputException('Expected a list of fee selections.');
+        if (!is_array($fees) || !array_is_list($fees) || count($fees) > self::MAX_SELECTED_FEES) {
+            throw new InputException('Expected a list of at most 128 fee selections.');
         }
         foreach ($fees as $fee) {
             if (!$fee instanceof stdClass || !is_int($fee->id ?? null) || $fee->id < 1) {

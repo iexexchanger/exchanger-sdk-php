@@ -30,8 +30,6 @@ final readonly class ExchangeOrderPreflight extends Record
 
     public bool $allowed;
 
-    public bool $canCreateOrder;
-
     /**
      * @var list<MissingField>
      */
@@ -44,15 +42,16 @@ final readonly class ExchangeOrderPreflight extends Record
 
     public ExchangeQuote $quote;
 
-    public ?OperationContract $operationContract;
+    public OperationContract $operationContract;
 
-    public ?VerificationRequirements $requirements;
+    public VerificationRequirements $requirements;
 
     public RouteSnapshot $snapshot;
 
     /**
-     * Reads allowed and can_create_order independently alongside the checks, quote and
-     * snapshot.
+     * Requires the operation contract and verification requirements for both
+     * allowed and blocked submissions.
+     * Deferred external checks can still prevent submission after a local approval.
      *
      * Structured issues become ApiIssue instances, while validation_errors preserves the
      * list of messages assigned to each field key.
@@ -66,19 +65,17 @@ final readonly class ExchangeOrderPreflight extends Record
         $this->checks = PreflightChecks::decode($raw->checks ?? null);
         $this->validationIssues = Value::items($raw->validation_issues ?? null, ApiIssue::decode(...));
         $this->allowed = Value::flag($raw->allowed ?? null);
-        $this->canCreateOrder = Value::flag($raw->can_create_order ?? null);
         $this->missingFields = Value::items($raw->missing_fields ?? null, MissingField::decode(...));
         $this->validationErrors = Value::entries($raw->validation_errors ?? null, Value::listOf(Value::text(...)));
         $this->quote = ExchangeQuote::decode($raw->quote ?? null);
-        $this->operationContract = isset($raw->operation_contract) ? OperationContract::decode($raw->operation_contract) : null;
-        $this->requirements = isset($raw->requirements) ? VerificationRequirements::decode($raw->requirements) : null;
+        $this->operationContract = OperationContract::decode($raw->operation_contract ?? null);
+        $this->requirements = VerificationRequirements::decode($raw->requirements ?? null);
         $this->snapshot = RouteSnapshot::decode($raw->snapshot ?? null);
         Value::sameId(
             $this->quote->route->id,
             $this->snapshot->routeId,
-            $this->operationContract?->route?->id,
-            $this->operationContract?->snapshot?->routeId,
-            $this->requirements?->routeId,
+            $this->operationContract->route->id,
+            $this->requirements->routeId,
         );
     }
 }

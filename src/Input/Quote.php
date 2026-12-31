@@ -24,8 +24,8 @@ final readonly class Quote extends Body
      * @param string $amount Positive decimal text on the give side of the selected route.
      * @param Route $route One route or a pair of currencies selected by the caller.
      * @param int|null $cityId Location for a direction that offers city-specific terms.
-     * @param int|string|null $typeRate A supported fixed or floating rate selection.
-     * @param array<array-key, Fee>|null $selectedFees
+     * @param 'fixed'|'floating'|null $typeRate Omit the choice to use the route's default pricing mode.
+     * @param list<Fee>|null $selectedFees
      * @param array<array-key, bool>|null $checkboxAgreements
      * @param bool|null $cardVerificationRequired Explicit card check selection, omitted when the route decides.
      * @param string|null $promoCode Promotion to apply when calculating the customer’s rate.
@@ -36,27 +36,49 @@ final readonly class Quote extends Body
         #[SensitiveParameter] string $amount,
         #[SensitiveParameter] Route $route,
         ?int $cityId = null,
-        #[SensitiveParameter] string|int|null $typeRate = null,
+        #[SensitiveParameter] ?string $typeRate = null,
         #[SensitiveParameter] ?array $selectedFees = null,
         #[SensitiveParameter] ?array $checkboxAgreements = null,
         ?bool $cardVerificationRequired = null,
         #[SensitiveParameter] ?string $promoCode = null,
     ) {
         Guard::rateMode($typeRate);
-        if ($selectedFees !== null && (count($selectedFees) > 1_024 || !array_is_list($selectedFees))) {
-            throw new InputException('Expected a list of fee selections.');
-        }
-
         $this->routeId = Guard::routeId($route->parameters());
         parent::__construct($route->parameters() + [
             'amount' => Guard::amount($amount),
             'city_id' => Guard::optionalId($cityId),
             'type_rate' => $typeRate,
-            'selected_fees' => $selectedFees === null ? null : array_map(static fn (Fee $fee): array => $fee->fields(), $selectedFees),
-            'checkbox_agreements' => Guard::map($checkboxAgreements),
+            'selected_fees' => $selectedFees === null ? null : self::feeFields($selectedFees),
+            'checkbox_agreements' => $checkboxAgreements === null ? null : Guard::agreements(Guard::map($checkboxAgreements)),
             'card_verification_required' => $cardVerificationRequired,
-            'promo_code' => $promoCode === null ? null : Guard::text($promoCode, 64),
+            'promo_code' => Guard::optionalText($promoCode, 64),
         ]);
+    }
+
+    /**
+     * Validate dynamic PHP arguments before extracting the selected options.
+     * Reject an oversized list before any submitted fee could be omitted.
+     *
+     * @param array<array-key, mixed> $fees
+     * @return list<array<string, mixed>>
+     *
+     * @throws InputException If the input is not a list of at most 128 Fee objects.
+     */
+    private static function feeFields(#[SensitiveParameter] array $fees): array
+    {
+        if (!array_is_list($fees) || count($fees) > SavedExchange::MAX_SELECTED_FEES) {
+            throw new InputException('Expected a list of at most 128 fee selections.');
+        }
+
+        $fields = [];
+        foreach ($fees as $fee) {
+            if (!$fee instanceof Fee) {
+                throw new InputException('Expected a fee selection.');
+            }
+            $fields[] = $fee->fields();
+        }
+
+        return $fields;
     }
 
     /**

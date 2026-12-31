@@ -67,67 +67,6 @@ final readonly class Orders
     }
 
     /**
-     * Requests cancellation of the identified exchange using the HTTP DELETE operation.
-     *
-     * The result describes the order after the cancellation request. Its history remains
-     * relevant. Check the current actions before attempting a transition. If the response is
-     * lost, read the order before sending another cancellation.
-     *
-     * @param string|int $order Database ID, public order number or tracking reference.
-     * @param Options|null $options
-     * @return Response<Model\Order>
-     *
-     * @throws \IEXExchanger\Sdk\Exception\InputException
-     * @throws \IEXExchanger\Sdk\Exception\ApiException The server can reject cancellation after the order
-     *     advances.
-     * @throws \IEXExchanger\Sdk\Exception\ProtocolException
-     * @throws \IEXExchanger\Sdk\Exception\TransportException
-     *
-     * @see Orders::actions()
-     */
-    public function cancelByDelete(
-        #[SensitiveParameter] string|int $order,
-        #[SensitiveParameter] ?Options $options = null,
-    ): Response {
-        return $this->session->request(
-            Operation::OrdersCancelByDelete,
-            Value::field('order', Model\Order::decode(...)),
-            path: ['order' => $order],
-            options: $options,
-        );
-    }
-
-    /**
-     * Reads the order and its current status together for a supplied order reference.
-     *
-     * Use the returned status key and finality flag to decide whether to continue polling. A
-     * customer declaration and a provider confirmation are distinct signals. Read payment
-     * progress when a settlement decision matters.
-     *
-     * @param string|int $order Database ID, public order number or tracking reference.
-     * @param Options|null $options
-     * @return Response<Model\OrderStatus>
-     *
-     * @throws \IEXExchanger\Sdk\Exception\InputException
-     * @throws \IEXExchanger\Sdk\Exception\ApiException The order must remain visible to the current token.
-     * @throws \IEXExchanger\Sdk\Exception\ProtocolException
-     * @throws \IEXExchanger\Sdk\Exception\TransportException
-     *
-     * @see Payments::status()
-     */
-    public function status(
-        #[SensitiveParameter] string|int $order,
-        #[SensitiveParameter] ?Options $options = null,
-    ): Response {
-        return $this->session->request(
-            Operation::OrdersStatus,
-            Model\OrderStatus::decode(...),
-            path: ['order' => $order],
-            options: $options,
-        );
-    }
-
-    /**
      * Inspects the current transitions and requirements for an order without applying them.
      *
      * Use the allowed actions to enable confirmation or cancellation controls. The order can

@@ -54,22 +54,19 @@ final readonly class NewOrder extends Body
         #[SensitiveParameter] ?array $extraOut = null,
         #[SensitiveParameter] ?string $deviceType = null,
     ) {
-        if ($country !== null && preg_match('/\A[a-zA-Z]{2}\z/D', $country) !== 1) {
-            throw new InputException('The country must be a two-letter code.');
-        }
         $fields = $quote->fields() + [
-            'income_account' => $incomeAccount,
-            'outcome_account' => $outcomeAccount,
+            'income_account' => Guard::optionalText($incomeAccount, 255),
+            'outcome_account' => Guard::optionalText($outcomeAccount, 255),
             'snapshot' => $snapshot?->payload(),
             'outcome_amount' => $outcomeAmount === null ? null : Guard::amount($outcomeAmount),
-            'country' => $country,
+            'country' => Guard::country($country),
             'handover' => $handover?->fields(),
             'fields_in' => Guard::map($fieldsIn),
             'fields_out' => Guard::map($fieldsOut),
             'direction_fields' => Guard::map($directionFields),
             'user_fields' => Guard::map($userFields),
             'extra_out' => Guard::map($extraOut),
-            'device_type' => $deviceType === null ? null : Guard::text($deviceType, 32),
+            'device_type' => Guard::optionalText($deviceType, 32),
         ];
         $this->routeId = Guard::routeId($fields);
         parent::__construct($fields);

@@ -44,9 +44,10 @@ php examples/07-preflight.php
 Example 07 gets its own fresh quote, attaches the snapshot to a draft and
 runs preflight. Set `IEX_SDK_INCOME_ACCOUNT` and `IEX_SDK_OUTCOME_ACCOUNT`
 when the route needs payment details. A successful HTTP response can still
-identify missing fields. Inspect `can_create_order` before continuing.
+identify missing fields. Inspect `allowed` before continuing.
 
-Example 11 evaluates a selection within `direction_fields` locally. Replace
+Example 11 passes `Route::id()` to `catalog->capabilities()` and evaluates
+a selection within `direction_fields` locally. Replace
 the sample key and option with a pair from your route. Keep option values
 as strings, including leading zeros.
 
@@ -58,7 +59,7 @@ IEX_SDK_FIELD_KEY=bank IEX_SDK_FIELD_VALUE=007 php examples/11-route-form.php
 
 **Only [08-create-order.php](08-create-order.php) creates an order.** Complete
 the draft in your application. Run preflight again after changes. Once
-`$review->allowed` and `$review->canCreateOrder` are both true, build
+`$review->allowed` is true, build
 `Input\NewOrder` with the reviewed inputs and `snapshot: $review->snapshot`.
 Save the exact bytes returned by `$order->json()` privately alongside a new
 idempotency key before sending.

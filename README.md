@@ -6,13 +6,13 @@ Build a server-side checkout for an iEXExchanger installation. Find an exchange 
 
 ## Install
 
+This checkout targets **OpenAPI 5.0.0** at `/api/v3`. To try the changes before release, run the [examples from this checkout](examples/README.md) against a server with the same contract. The installation command below selects the published release. Check the [changelog](CHANGELOG.md) for differences.
+
 Use PHP 8.5 with the cURL extension and Composer 2. The SDK requires [Guzzle 8](https://github.com/guzzle/guzzle/tree/8.9/docs) from version 8.9.1. Composer installs its PSR-7 and Promises packages automatically.
 
 ```sh
 composer require iexexchanger/exchanger-sdk-php
 ```
-
-The installation command targets the published release. The [changelog](CHANGELOG.md) lists changes on `main` that are pending release.
 
 ## Check your connection
 
@@ -62,13 +62,40 @@ echo 'Customer receives ', $offer->quote->amounts->receive, PHP_EOL;
 $order = new NewOrder(quote: $pricing, snapshot: $offer->snapshot);
 $review = $client->exchange->preflight($order)->data;
 
-if ($review->canCreateOrder) {
+if ($review->allowed) {
     $body = $order->json();
     echo 'Ready for customer approval', PHP_EOL;
 }
 ```
 
-Preflight checks the proposed order without creating it. Use `$client->catalog->capabilities(17)` to discover required fields and uploads. Repeat preflight after completing the form.
+Preflight checks the proposed order without creating it. If `$review->allowed` is false, inspect `$review->missingFields` and `$review->validationIssues`. Use `$client->catalog->capabilities(Route::id(17))` to discover required fields and uploads. Repeat preflight after completing the form.
+
+### Discover route terms and required fields
+
+Use `Route::id(17)` when the customer has chosen a route. With an ordered pair, pass `Route::pair('BTC', 'USD')` for currency codes or `Route::pair(7, 8)` for currency IDs. Each side can use its own identifier type.
+
+```php
+$selector = Route::id(17);
+$details = $client->catalog->resolve($selector)->data;
+$capabilities = $client->catalog->capabilities($selector)->data;
+```
+
+`resolve()` returns an `OperationContract`. Read `$details->contract->dynamicFields` for form rules and `$details->snapshot` for the matching revision. Check `$capabilities->actions` and `$capabilities->files` before offering an action or upload.
+
+### Choose a rate
+
+Read `$details->route->rate` to determine whether the customer can choose a rate. For a selectable route, show the `fixed` and `floating` choices and respect each fee's `isDisplayed` flag. The fee is text and can contain a signed percentage. Pass the chosen name in `typeRate`. Omit it to use the route default.
+
+```php
+$rate = $details->route->rate;
+if ($rate?->selectable) {
+    $pricing = new Quote(amount: '10.50', route: $selector, typeRate: 'floating');
+    $quote = $client->exchange->quote($pricing)->data->quote;
+    echo $quote->rate->modes['floating']->display ?? $quote->rate->value, PHP_EOL;
+}
+```
+
+Use `value` for the exact price and `display` for the formatted text. A rate without choices has an empty mode map. In saved JSON, `type_rate` accepts `"fixed"`, `"floating"` or `null`. Valid replay bytes are preserved.
 
 ## Submit and track an order
 
@@ -88,7 +115,7 @@ function readOrderState(Exchanger $client, string $publicId): string
 }
 ```
 
-If submission times out, [retry with the same bytes and key](docs/workflows.md#recover-a-write-after-a-timeout). Once you have the public ID, use it for subsequent reads. See the runnable examples for [submission](examples/08-create-order.php) and [tracking](examples/05-order-status.php).
+If submission times out, [retry with the same bytes and key](docs/workflows.md#recover-a-write-after-a-timeout). For a complete record, call `$reply = $client->orders->find($publicId)` and read `$reply->data->status` alongside the amounts. Use `summary()` when polling for state changes. See the runnable examples for [submission](examples/08-create-order.php) and [tracking](examples/05-order-status.php).
 
 ## Read order history
 

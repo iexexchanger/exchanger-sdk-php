@@ -13,6 +13,7 @@ use IEXExchanger\Sdk\Exchanger;
 use IEXExchanger\Sdk\Input;
 use IEXExchanger\Sdk\Model;
 use IEXExchanger\Sdk\Options;
+use IEXExchanger\Sdk\Page;
 use IEXExchanger\Sdk\Resources\Subscriptions;
 use PHPUnit\Framework\TestCase;
 
@@ -62,9 +63,69 @@ final class WebhookClientTest extends TestCase
         $request = $handler->getLastRequest();
         self::assertNotNull($request);
         self::assertSame('POST', $request->getMethod());
+        $payload = json_decode((string) $request->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($payload);
+        self::assertArrayNotHasKey('status', $payload);
+        self::assertSame('v2', $payload['payload_version']);
         self::assertSame('/api/v3/private/webhooks', $request->getUri()->getPath());
         self::assertSame('create-webhook-fixture', $request->getHeaderLine('Idempotency-Key'));
         self::assertSame('v2', $request->getHeaderLine('X-Api-Signature-Version'));
+    }
+
+    /**
+     * Creation and updates share inclusive character and item limits. A
+     * partial update changes only the settings chosen by the caller.
+     *
+     * @return void
+     */
+    public function testSubscriptionBoundsAndPartialUpdates(): void
+    {
+        $name = str_repeat('Ж', 80);
+        $prefix = 'https://example.test/';
+        $url = $prefix.str_repeat('a', 500 - strlen($prefix));
+        $events = [str_repeat('Ж', 120)];
+        for ($i = 1; $i < 50; $i++) {
+            $events[] = 'fixture.event.'.$i;
+        }
+        $create = new Input\Subscription($name, $url, $events);
+        $update = new Input\ChangeSubscription($name, $url, $events);
+        self::assertSame(['name' => $name, 'url' => $url, 'events' => $events], $update->fields());
+        self::assertSame($update->fields() + ['payload_version' => 'v2'], $create->fields());
+        foreach (['active', 'paused', 'disabled'] as $status) {
+            self::assertSame(['status' => $status], new Input\ChangeSubscription(status: $status)->fields());
+        }
+        self::assertSame(['payload_version' => 'v2'], new Input\ChangeSubscription(payloadVersion: 'v2')->fields());
+    }
+
+    /**
+     * UUID comparisons are case-insensitive, but paths, filters and test
+     * documents retain the caller's exact identifier in the signed request.
+     *
+     * @return void
+     */
+    public function testWebhookIdentifiersPreserveOriginalSpelling(): void
+    {
+        $endpoint = '173337F6-23D3-4F13-93BD-C1402B3BBDFB';
+        $event = '96da6cfd-7d0b-4c7d-a86c-845d24544baf';
+        $handler = new MockHandler([
+            new Response(200, [], $this->envelope(['id' => $endpoint, 'deleted' => true])),
+            new Response(200, [], $this->envelope(['deliveries' => []])),
+        ]);
+        $client = new Exchanger(new Configuration(
+            'https://exchanger.example',
+            new Credentials('1|synthetic-token', 'synthetic-request-key'),
+            http: new Client(['handler' => $handler]),
+        ));
+        $client->subscriptions->unsubscribe($endpoint);
+        self::assertNotNull($handler->getLastRequest());
+        self::assertSame('/api/v3/private/webhooks/'.$endpoint, $handler->getLastRequest()->getUri()->getPath());
+        $client->notifications->deliveries(new Page(filter: ['event_id' => $event, 'endpoint_id' => $endpoint]));
+        self::assertSame(
+            'filter%5Bendpoint_id%5D='.$endpoint.'&filter%5Bevent_id%5D='.$event,
+            $handler->getLastRequest()->getUri()->getQuery(),
+        );
+        self::assertSame(['endpoint_id' => $endpoint], new Input\TestNotification($endpoint)->fields());
+        self::assertSame('{}', new Input\TestNotification(endpointId: null)->json());
     }
 
     /**

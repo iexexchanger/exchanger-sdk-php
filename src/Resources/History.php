@@ -16,9 +16,9 @@ use IEXExchanger\Sdk\Response;
 use SensitiveParameter;
 
 /**
- * The History resource provides order searches, status dictionaries and point lookups for
- * imports. The public dictionary is available before sign-in. Order records are always scoped
- * to the authenticated client.
+ * Search the authenticated client's orders and load labels for status filters.
+ * The public dictionary is available before sign-in. To refresh an individual
+ * record from an import, pass its public ID to Orders::find().
  *
  * @see \IEXExchanger\Sdk\Exchanger::$history
  */
@@ -148,37 +148,5 @@ final readonly class History
         #[SensitiveParameter] ?Options $options = null,
     ): Generator {
         return Traversal::pages($this->list(...), $maxPages, $query, $options);
-    }
-
-    /**
-     * Retrieves one order from the authenticated history using an ID, public number or
-     * tracking reference.
-     *
-     * Use this lookup to reconcile an imported row with the latest server record. If the
-     * account cannot access the order, no substitute row is returned. Keep customer details
-     * out of import logs.
-     *
-     * @param string|int $order Database ID, public order number or tracking reference.
-     * @param Options|null $options
-     * @return Response<Model\Order>
-     *
-     * @throws \IEXExchanger\Sdk\Exception\InputException
-     * @throws \IEXExchanger\Sdk\Exception\ApiException A private record outside the account's order
-     *     history cannot be retrieved.
-     * @throws \IEXExchanger\Sdk\Exception\ProtocolException
-     * @throws \IEXExchanger\Sdk\Exception\TransportException
-     *
-     * @see Orders::find()
-     */
-    public function get(
-        #[SensitiveParameter] string|int $order,
-        #[SensitiveParameter] ?Options $options = null,
-    ): Response {
-        return $this->session->request(
-            Operation::HistoryGet,
-            Model\Order::decode(...),
-            path: ['order' => $order],
-            options: $options,
-        );
     }
 }

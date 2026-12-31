@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Resources;
 
 use IEXExchanger\Sdk\Input;
+use IEXExchanger\Sdk\Internal\Guard;
 use IEXExchanger\Sdk\Internal\Operation;
 use IEXExchanger\Sdk\Internal\Session;
 use IEXExchanger\Sdk\Internal\Value;
@@ -133,7 +134,7 @@ final readonly class Subscriptions
      * update. The fingerprint can help identify the installed secret, but the response cannot
      * be used to reconstruct that secret.
      *
-     * @param string $webhook Endpoint ID from the subscription list.
+     * @param string $webhook Endpoint UUID from the subscription list.
      * @param Options|null $options
      * @return Response<Model\WebhookEndpoint>
      *
@@ -152,7 +153,7 @@ final readonly class Subscriptions
         return $this->session->request(
             Operation::SubscriptionsGet,
             Value::field('endpoint', Model\WebhookEndpoint::decode(...)),
-            path: ['webhook' => $webhook],
+            path: ['webhook' => Guard::webhookReference($webhook)],
             options: $options,
         );
     }
@@ -164,7 +165,7 @@ final readonly class Subscriptions
      * selection and status. If the reply is interrupted, read the endpoint before repeating a
      * change that affects future deliveries.
      *
-     * @param string $webhook Endpoint ID from the subscription list.
+     * @param string $webhook Endpoint UUID from the subscription list.
      * @param Input\ChangeSubscription $input Nonempty patch containing only the endpoint settings to
      *     replace.
      * @param Options|null $options
@@ -186,7 +187,7 @@ final readonly class Subscriptions
         return $this->session->request(
             Operation::SubscriptionsUpdate,
             Value::field('endpoint', Model\WebhookEndpoint::decode(...)),
-            path: ['webhook' => $webhook],
+            path: ['webhook' => Guard::webhookReference($webhook)],
             json: $input->json($this->session->maxRequestBodyBytes()),
             options: $options,
         );
@@ -199,7 +200,7 @@ final readonly class Subscriptions
      * responsibility. If the request times out, reconcile against the endpoint list before
      * attempting another deletion.
      *
-     * @param string $webhook Endpoint ID from the subscription list.
+     * @param string $webhook Endpoint UUID from the subscription list.
      * @param Options|null $options
      * @return Response<Model\Removal>
      *
@@ -218,7 +219,7 @@ final readonly class Subscriptions
         return $this->session->request(
             Operation::SubscriptionsUnsubscribe,
             Model\Removal::decode(...),
-            path: ['webhook' => $webhook],
+            path: ['webhook' => Guard::webhookReference($webhook)],
             options: $options,
         );
     }
@@ -230,7 +231,7 @@ final readonly class Subscriptions
      * response can leave the endpoint using a different secret. Inspect its fingerprint and
      * coordinate recovery before issuing another rotation.
      *
-     * @param string $webhook Endpoint ID from the subscription list.
+     * @param string $webhook Endpoint UUID from the subscription list.
      * @param Options|null $options
      * @return Response<Model\SubscriptionSecret>
      *
@@ -250,7 +251,7 @@ final readonly class Subscriptions
         return $this->session->request(
             Operation::SubscriptionsRotateSecret,
             Value::field('endpoint', Model\SubscriptionSecret::decode(...)),
-            path: ['webhook' => $webhook],
+            path: ['webhook' => Guard::webhookReference($webhook)],
             options: $options,
         );
     }

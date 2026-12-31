@@ -14,7 +14,6 @@ use stdClass;
  *
  * Use the city data here when constructing a cash exchange form.
  *
- * @see ExchangeRouteDetail
  * @see OperationContract
  */
 final readonly class RouteOperation extends Record

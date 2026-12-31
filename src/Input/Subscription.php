@@ -20,7 +20,7 @@ final readonly class Subscription extends Body
      *
      * @param string $name Label that distinguishes this receiver from other destinations.
      * @param string $url HTTPS endpoint to receive signed events.
-     * @param non-empty-list<string> $events
+     * @param non-empty-list<string> $events Up to 50 event names, each at most 120 characters.
      *
      * @throws InputException For an invalid destination, blank name or empty event list.
      */
@@ -49,7 +49,7 @@ final readonly class Subscription extends Body
      */
     public static function destination(#[SensitiveParameter] string $url): string
     {
-        if (filter_var(Guard::text($url, 500), FILTER_VALIDATE_URL) === false || strtolower((string) parse_url($url, PHP_URL_SCHEME)) !== 'https') {
+        if (!str_starts_with($url, 'https://') || filter_var(Guard::text($url, 500), FILTER_VALIDATE_URL) === false) {
             throw new InputException('Supply a valid HTTPS notification destination.');
         }
 
@@ -57,7 +57,8 @@ final readonly class Subscription extends Body
     }
 
     /**
-     * Validates the list while allowing future event names to pass through.
+     * Applies the same list and character limits to creation and updates.
+     * The installation determines which event names it supports.
      *
      * @internal
      * @param list<string> $events
@@ -71,6 +72,6 @@ final readonly class Subscription extends Body
             throw new InputException('Subscribe to at least one event.');
         }
 
-        return Guard::strings($events);
+        return Guard::strings($events, limit: 50, maximumLength: 120);
     }
 }

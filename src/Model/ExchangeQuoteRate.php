@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Model;
 
 use IEXExchanger\Sdk\Exception\ProtocolException;
+use IEXExchanger\Sdk\Internal\RateModes;
 use IEXExchanger\Sdk\Internal\Record;
 use IEXExchanger\Sdk\Internal\Value;
 use SensitiveParameter;
@@ -22,23 +23,25 @@ final readonly class ExchangeQuoteRate extends Record
 {
     public ?string $display;
 
-    public string $value;
+    public ?string $value;
 
+    /** @var 'calculation'|null */
     public ?string $source;
 
+    /** @var 'fixed'|'floating'|null */
     public ?string $selected;
 
     /**
-     * @var array<array-key, stdClass>|null
+     * @var array{}|array{fixed:QuoteRateMode, floating:QuoteRateMode}
      */
-    public ?array $modes;
+    public array $modes;
 
     /**
-     * Requires the effective value as a string even when a formatted display value is
-     * available.
+     * Retains the exact price when supplied. The display label may contain
+     * additional text and cannot be used to reconstruct a missing value.
      *
-     * The selected mode and the keyed set of mode objects are retained independently so
-     * the response can expose either detail.
+     * Each price belongs to the key that identifies its mode. An empty map
+     * preserves a calculation for a direction without selectable pricing.
      *
      * @param stdClass $raw
      * @throws ProtocolException
@@ -46,10 +49,10 @@ final readonly class ExchangeQuoteRate extends Record
     protected function __construct(#[SensitiveParameter] stdClass $raw)
     {
         parent::__construct($raw);
-        $this->display = isset($raw->display) ? Value::text($raw->display) : null;
-        $this->value = Value::text($raw->value ?? null);
-        $this->source = isset($raw->source) ? Value::text($raw->source) : null;
-        $this->selected = isset($raw->selected) ? Value::text($raw->selected) : null;
-        $this->modes = isset($raw->modes) ? Value::entries($raw->modes, Value::object(...)) : null;
+        $this->display = property_exists($raw, 'display') ? Value::text($raw->display) : null;
+        $this->value = property_exists($raw, 'value') ? Value::text($raw->value) : null;
+        $this->source = property_exists($raw, 'source') ? Value::choice($raw->source, ['calculation']) : null;
+        $this->selected = isset($raw->selected) ? RateModes::name($raw->selected) : null;
+        $this->modes = RateModes::decode($raw->modes ?? null, QuoteRateMode::decode(...));
     }
 }

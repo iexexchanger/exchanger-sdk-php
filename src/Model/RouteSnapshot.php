@@ -17,7 +17,6 @@ use stdClass;
  * expiry.
  *
  * @see ExchangeOrderPreflight
- * @see ExchangeRouteDetail
  * @see OperationContract
  * @see Pricing
  */

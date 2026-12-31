@@ -106,9 +106,9 @@ final readonly class Verification
     /**
      * Looks up verification policy by order, route or payment system selection.
      *
-     * Supply an existing order, a route ID or both payment systems. An order takes
-     * precedence and requires verification-read permission. For the account's own
-     * identity policy outside checkout, use identityForm().
+     * Choose exactly one context. Order lookups require verification-read permission.
+     * When selecting by payment system, supply both sides without an order or route ID.
+     * Use identityForm() for the account's own policy outside checkout.
      *
      * @param string|int|null $order Existing order reference when checking an already submitted exchange.
      * @param int|null $routeId Selected exchange route for a draft.
@@ -132,6 +132,11 @@ final readonly class Verification
         #[SensitiveParameter] ?int $outcomePaymentSystem = null,
         #[SensitiveParameter] ?Options $options = null,
     ): Response {
+        $hasPaymentSystem = $incomePaymentSystem !== null || $outcomePaymentSystem !== null;
+        if (($order !== null && $routeId !== null) || ($hasPaymentSystem && ($order !== null || $routeId !== null))) {
+            throw new InputException('Use exactly one verification selector.');
+        }
+
         if (is_int($order)) {
             Guard::positive($order);
         } elseif ($order !== null) {
@@ -314,7 +319,7 @@ final readonly class Verification
      * Creates a card or account verification using the primary committed photo and any allowed
      * additional photos.
      *
-     * Supply a number and the context requested by the current rules. The result includes a
+     * Supply a number and at least one order or currency reference. The result includes a
      * masked value and review state. If submission times out, check the order's current
      * requirements before uploading the same evidence again.
      *
@@ -335,6 +340,13 @@ final readonly class Verification
         #[SensitiveParameter] Input\Card $input,
         #[SensitiveParameter] ?Options $options = null,
     ): Response {
+        // A nested card inherits the order from its request path. The
+        // standalone endpoint must receive its context in the document.
+        $fields = $input->fields();
+        if (!isset($fields['order']) && !isset($fields['currency_id'])) {
+            throw new InputException('Supply an order or currency for standalone card verification.');
+        }
+
         return $this->session->request(
             Operation::VerificationSubmitCard,
             Value::field('verification', Model\CardVerification::decode(...)),

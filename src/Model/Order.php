@@ -16,9 +16,8 @@ use stdClass;
  * Use its public ID to read status and actions, and keep the customer's requisites
  * out of application logs.
  *
- * @see OrderStatus
  * @see \IEXExchanger\Sdk\Resources\Exchange::submit()
- * @see \IEXExchanger\Sdk\Resources\History::get()
+ * @see \IEXExchanger\Sdk\Resources\Orders::find()
  * @see \IEXExchanger\Sdk\Resources\History::list()
  */
 final readonly class Order extends Record

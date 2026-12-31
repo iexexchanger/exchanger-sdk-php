@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Model;
 
 use IEXExchanger\Sdk\Exception\ProtocolException;
+use IEXExchanger\Sdk\Internal\RateModes;
 use IEXExchanger\Sdk\Internal\Record;
 use IEXExchanger\Sdk\Internal\Value;
 use SensitiveParameter;
@@ -46,8 +47,8 @@ final readonly class RouteCapabilityField extends Record
     /**
      * Reads the field's key, type and source together with its required flag.
      *
-     * Entries in allowed retain their integer or string representation so a numeric code
-     * cannot silently replace a textual option.
+     * Rate mode choices always use their published names. Other fields
+     * preserve each option's original string or integer representation.
      *
      * @param stdClass $raw
      * @throws ProtocolException
@@ -60,7 +61,8 @@ final readonly class RouteCapabilityField extends Record
         $this->type = Value::text($raw->type ?? null);
         $this->source = Value::text($raw->source ?? null);
         $this->alternatives = isset($raw->alternatives) ? Value::items($raw->alternatives, Value::text(...)) : null;
-        $this->allowed = isset($raw->allowed) ? Value::items($raw->allowed, Value::identifier(...)) : null;
+        $choice = $this->key === 'type_rate' ? RateModes::name(...) : Value::identifier(...);
+        $this->allowed = isset($raw->allowed) ? Value::items($raw->allowed, $choice) : null;
         $this->schema = isset($raw->schema) ? Value::container($raw->schema) : null;
     }
 }

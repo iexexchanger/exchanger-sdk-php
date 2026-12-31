@@ -47,7 +47,8 @@ final class ExchangeOrdersTest extends TestCase
         $quote = [
             'route' => ['id' => 7, 'status' => 1, 'is_enabled' => true],
             'amounts' => ['give' => $give, 'receive' => $receive],
-            'rate' => ['value' => $rate],
+            'rate' => ['value' => $rate, 'modes' => (object) []],
+            'selector_fees' => ['mode' => 'single', 'options' => []],
         ];
         $order = [
             'id' => 9,

@@ -5,50 +5,47 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Model;
 
 use IEXExchanger\Sdk\Exception\ProtocolException;
+use IEXExchanger\Sdk\Internal\RateModes;
 use IEXExchanger\Sdk\Internal\Record;
 use IEXExchanger\Sdk\Internal\Value;
 use SensitiveParameter;
 use stdClass;
 
 /**
- * Lists the pricing modes offered by a direction.
- *
- * The default mode applies when the customer has made no explicit rate selection.
+ * Describes the rate advertised for a direction. A missing course can mean
+ * that pricing depends on a city selection. The default mode applies when
+ * the customer leaves the choice to the route.
  *
  * @see ExchangeRoute
  */
 final readonly class ExchangeRouteRate extends Record
 {
-    public ?string $type;
+    public bool $selectable;
+
+    /** @var 'fixed'|'floating' */
+    public string $default;
 
     public ?string $course;
 
-    public ?bool $isTypeRate;
-
-    public ?int $defaultTypeRate;
-
     /**
-     * @var array<array-key, stdClass>|null
+     * @var array{}|array{fixed:RouteRateMode, floating:RouteRateMode}
      */
-    public ?array $modes;
+    public array $modes;
 
     /**
-     * Keeps the course string separate from the rate type and its integer
-     * default_type_rate selector.
-     *
-     * When modes are present, each named entry must contain an object describing that
-     * mode.
+     * Requires a complete catalog rate, including a nullable course. Only
+     * selectable routes can supply a pair of fees for the two pricing modes.
      *
      * @param stdClass $raw
-     * @throws ProtocolException
+     * @throws ProtocolException If the flags or named rate choices are inconsistent.
      */
     protected function __construct(#[SensitiveParameter] stdClass $raw)
     {
         parent::__construct($raw);
-        $this->type = isset($raw->type) ? Value::text($raw->type) : null;
-        $this->course = isset($raw->course) ? Value::text($raw->course) : null;
-        $this->isTypeRate = isset($raw->is_type_rate) ? Value::flag($raw->is_type_rate) : null;
-        $this->defaultTypeRate = isset($raw->default_type_rate) ? Value::integer($raw->default_type_rate) : null;
-        $this->modes = isset($raw->modes) ? Value::entries($raw->modes, Value::object(...)) : null;
+        RateModes::checkFields($raw, 'selectable', 'default', 'course', 'modes');
+        $this->selectable = Value::flag($raw->selectable ?? null);
+        $this->default = RateModes::name($raw->default ?? null);
+        $this->course = Value::nullable($raw, 'course', Value::text(...));
+        $this->modes = RateModes::decode($raw->modes ?? null, RouteRateMode::decode(...), $this->selectable);
     }
 }

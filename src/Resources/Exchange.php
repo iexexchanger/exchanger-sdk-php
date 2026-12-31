@@ -77,7 +77,7 @@ final readonly class Exchange
      * preflight result.
      *
      * This operation creates no exchange order. Inspect the simulation and event identifiers
-     * separately from the eligibility flags. For a selected city with handover enabled, supply
+     * separately from the preflight decision. For a selected city with handover enabled, supply
      * the required office or courier details. A token without sandbox access can be rejected
      * even when it can quote the same route.
      *
@@ -117,7 +117,7 @@ final readonly class Exchange
      * values.
      *
      * A successful response can still identify missing fields. External checks are deferred
-     * until creation. Inspect both eligibility flags and validation issues. Keep the reviewed
+     * until creation. Check allowed and any validation issues. Keep the reviewed
      * inputs with the returned snapshot and repeat the check after edits. No order is created.
      *
      * @param Input\NewOrder|string $input Draft containing the quote inputs, snapshot and customer

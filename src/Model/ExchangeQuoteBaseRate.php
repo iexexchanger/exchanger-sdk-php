@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Model;
 
 use IEXExchanger\Sdk\Exception\ProtocolException;
+use IEXExchanger\Sdk\Internal\RateModes;
 use IEXExchanger\Sdk\Internal\Record;
 use IEXExchanger\Sdk\Internal\Value;
 use SensitiveParameter;
@@ -25,22 +26,24 @@ final readonly class ExchangeQuoteBaseRate extends Record
 
     public ?bool $available;
 
+    /** @var 'direction'|null */
     public ?string $source;
 
+    /** @var 'fixed'|'floating'|null */
     public ?string $selected;
 
     /**
-     * @var array<array-key, stdClass>|null
+     * @var array{}|array{fixed:QuoteRateMode, floating:QuoteRateMode}
      */
-    public ?array $modes;
+    public array $modes;
 
     public ?string $note;
 
     /**
      * Reads available independently of the optional source, display and value strings.
      *
-     * When modes are included, their original keys identify the corresponding rate
-     * objects without relying on list order.
+     * An unavailable base price still carries an empty mode map. The selected
+     * mode may reflect the customer’s choice for the effective quote.
      *
      * @param stdClass $raw
      * @throws ProtocolException
@@ -50,10 +53,10 @@ final readonly class ExchangeQuoteBaseRate extends Record
         parent::__construct($raw);
         $this->display = isset($raw->display) ? Value::text($raw->display) : null;
         $this->value = isset($raw->value) ? Value::text($raw->value) : null;
-        $this->available = isset($raw->available) ? Value::flag($raw->available) : null;
-        $this->source = isset($raw->source) ? Value::text($raw->source) : null;
-        $this->selected = isset($raw->selected) ? Value::text($raw->selected) : null;
-        $this->modes = isset($raw->modes) ? Value::entries($raw->modes, Value::object(...)) : null;
-        $this->note = isset($raw->note) ? Value::text($raw->note) : null;
+        $this->available = property_exists($raw, 'available') ? Value::flag($raw->available) : null;
+        $this->source = property_exists($raw, 'source') ? Value::choice($raw->source, ['direction']) : null;
+        $this->selected = isset($raw->selected) ? RateModes::name($raw->selected) : null;
+        $this->modes = RateModes::decode($raw->modes ?? null, QuoteRateMode::decode(...));
+        $this->note = property_exists($raw, 'note') ? Value::text($raw->note) : null;
     }
 }

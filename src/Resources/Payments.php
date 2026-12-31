@@ -116,7 +116,7 @@ final readonly class Payments
      * @throws \IEXExchanger\Sdk\Exception\ProtocolException
      * @throws \IEXExchanger\Sdk\Exception\TransportException
      *
-     * @see Orders::status()
+     * @see Orders::find()
      */
     public function status(
         #[SensitiveParameter] string|int $order,

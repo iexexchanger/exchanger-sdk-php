@@ -19,6 +19,7 @@ use stdClass;
  */
 final readonly class FeeSelection extends Record
 {
+    /** @var 'single'|'multi' */
     public string $mode;
 
     /**
@@ -33,8 +34,8 @@ final readonly class FeeSelection extends Record
     /**
      * Constructs the route's list of FeeOption records under the supplied mode.
      *
-     * The optional title and text belong to the entire selection group and remain
-     * separate from each option's description.
+     * The group title and text can be null. Both keys are required, even
+     * when the route offers no fee options.
      *
      * @param stdClass $raw
      * @throws ProtocolException
@@ -42,9 +43,9 @@ final readonly class FeeSelection extends Record
     protected function __construct(#[SensitiveParameter] stdClass $raw)
     {
         parent::__construct($raw);
-        $this->mode = Value::text($raw->mode ?? null);
+        $this->mode = Value::choice($raw->mode ?? null, ['single', 'multi']);
         $this->options = Value::items($raw->options ?? null, FeeOption::decode(...));
-        $this->title = isset($raw->title) ? Value::text($raw->title) : null;
-        $this->text = isset($raw->text) ? Value::text($raw->text) : null;
+        $this->title = Value::nullable($raw, 'title', Value::text(...));
+        $this->text = Value::nullable($raw, 'text', Value::text(...));
     }
 }

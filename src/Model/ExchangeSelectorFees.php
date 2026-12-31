@@ -20,6 +20,7 @@ use stdClass;
  */
 final readonly class ExchangeSelectorFees extends Record
 {
+    /** @var 'single'|'multi' */
     public string $mode;
 
     /**
@@ -39,7 +40,7 @@ final readonly class ExchangeSelectorFees extends Record
     protected function __construct(#[SensitiveParameter] stdClass $raw)
     {
         parent::__construct($raw);
-        $this->mode = Value::text($raw->mode ?? null);
+        $this->mode = Value::choice($raw->mode ?? null, ['single', 'multi']);
         $this->options = Value::items($raw->options ?? null, FeeOption::decode(...));
     }
 }

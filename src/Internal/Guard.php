@@ -47,6 +47,24 @@ final class Guard
     }
 
     /**
+     * Checks endpoint, event and delivery references before signing a URL or
+     * test request. Delivery filters accept one UUID each, never a list.
+     *
+     * @param mixed $reference
+     * @return string UUID with its original letter case preserved.
+     *
+     * @throws InputException If a supplied identifier is not a UUID string.
+     */
+    public static function webhookReference(#[SensitiveParameter] mixed $reference): string
+    {
+        if (!is_string($reference) || !Value::isUuid($reference)) {
+            throw new InputException('Expected a webhook UUID.');
+        }
+
+        return $reference;
+    }
+
+    /**
      * Checks a reservation before constructing a signed path or attaching it
      * to a verification request. The spelling from allocation is preserved.
      *
@@ -110,7 +128,7 @@ final class Guard
 
     /**
      * Applies the same rate choices to constructed and saved pricing requests.
-     * Preserve integer and string spellings so a retry uses the original bytes.
+     * A saved null leaves the selection to the server and stays in the signed bytes.
      *
      * @param mixed $mode Rate selection or null to leave the choice to the route.
      * @return void
@@ -119,7 +137,7 @@ final class Guard
      */
     public static function rateMode(#[SensitiveParameter] mixed $mode): void
     {
-        if (!in_array($mode, [null, 0, 1, '0', '1', 'fixed', 'floating'], true)) {
+        if ($mode !== null && !RateModes::accepts($mode)) {
             throw new InputException('Unsupported rate mode.');
         }
     }
@@ -173,7 +191,8 @@ final class Guard
     }
 
     /**
-     * Rejects missing text without trimming significant input bytes.
+     * Counts Unicode code points without trimming the original bytes. A zero
+     * minimum admits empty optional form fields as specified by the route.
      *
      * @param string $value UTF-8 input whose original spelling must survive validation.
      * @param int $maximum Character limit measured in Unicode code points.
@@ -184,12 +203,74 @@ final class Guard
      */
     public static function text(#[SensitiveParameter] string $value, int $maximum = 4_096, int $minimum = 1): string
     {
-        if (strlen($value) > $maximum * 4 || trim($value) === '') {
+        if (strlen($value) > $maximum * 4 || ($minimum > 0 && trim($value) === '')) {
             throw new InputException('Text is missing or too long.');
         }
         $length = preg_match_all('/./us', $value);
         if ($length === false || $length < $minimum || $length > $maximum) {
             throw new InputException('Text is missing, invalid or too long.');
+        }
+
+        return $value;
+    }
+
+    /**
+     * Applies the same character limit to an optional field in typed input
+     * and to a value inspected in the original saved JSON.
+     *
+     * @param mixed $value
+     * @param int $maximum
+     * @return string|null
+     *
+     * @throws InputException For non-text fields or values exceeding the limit.
+     */
+    public static function optionalText(#[SensitiveParameter] mixed $value, int $maximum): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (!is_string($value)) {
+            throw new InputException('Expected an optional text field.');
+        }
+
+        return self::text($value, $maximum, 0);
+    }
+
+    /**
+     * Preserves the case of a two-letter country code in an exchange request.
+     *
+     * @param mixed $value
+     * @return string|null
+     *
+     * @throws InputException For a supplied value other than two ASCII letters.
+     */
+    public static function country(#[SensitiveParameter] mixed $value): ?string
+    {
+        if ($value !== null && (!is_string($value) || preg_match('/\A[a-zA-Z]{2}\z/D', $value) !== 1)) {
+            throw new InputException('The country must be a two-letter code.');
+        }
+
+        return $value;
+    }
+
+    /**
+     * Ensures each agreement is an explicit boolean choice. An empty object
+     * is valid, and a false choice must survive serialization.
+     *
+     * @param mixed $value
+     * @return stdClass
+     *
+     * @throws InputException For lists, null or non-boolean values.
+     */
+    public static function agreements(#[SensitiveParameter] mixed $value): stdClass
+    {
+        if (!$value instanceof stdClass) {
+            throw new InputException('Expected an object of agreement choices.');
+        }
+        foreach (get_object_vars($value) as $checked) {
+            if (!is_bool($checked)) {
+                throw new InputException('Expected a boolean agreement choice.');
+            }
         }
 
         return $value;
@@ -242,11 +323,12 @@ final class Guard
      *
      * @param array<mixed> $values
      * @param int $limit Maximum number of strings permitted for the selected operation.
+     * @param int $maximumLength Character limit for each individual value.
      * @return list<string>
      *
      * @throws InputException For sparse arrays, non-text entries or excessive item counts.
      */
-    public static function strings(#[SensitiveParameter] array $values, int $limit = 1_024): array
+    public static function strings(#[SensitiveParameter] array $values, int $limit = 1_024, int $maximumLength = 4_096): array
     {
         if (count($values) > $limit || !array_is_list($values)) {
             throw new InputException('Invalid string list shape or size.');
@@ -256,7 +338,7 @@ final class Guard
             if (!is_string($value)) {
                 throw new InputException('Expected text in the list.');
             }
-            $items[] = self::text($value);
+            $items[] = self::text($value, $maximumLength);
         }
 
         return $items;

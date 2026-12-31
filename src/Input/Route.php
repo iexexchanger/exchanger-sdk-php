@@ -46,7 +46,7 @@ final readonly class Route implements JsonSerializable
      * @param string|int $to Currency code or numeric ID on the receiving side.
      * @return self A complete from/to selection, preserving the type of each side.
      *
-     * @throws \IEXExchanger\Sdk\Exception\InputException If either side is empty or an ID is not positive.
+     * @throws \IEXExchanger\Sdk\Exception\InputException If a code is blank or exceeds 64 characters, or an ID is not positive.
      */
     public static function pair(#[SensitiveParameter] string|int $from, #[SensitiveParameter] string|int $to): self
     {
@@ -55,7 +55,7 @@ final readonly class Route implements JsonSerializable
             if (is_int($value)) {
                 $fields[$side.'_currency_id'] = Guard::positive($value);
             } else {
-                $fields[$side] = Guard::text($value);
+                $fields[$side] = Guard::text($value, 64);
             }
         }
 

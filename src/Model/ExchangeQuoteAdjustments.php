@@ -21,17 +21,10 @@ final readonly class ExchangeQuoteAdjustments extends Record
 {
     public ?int $cityId;
 
-    public ?string $selectedFeeType;
-
     /**
      * @var list<ExchangeSelectedFee>|null
      */
     public ?array $selectedFees;
-
-    /**
-     * @var list<mixed>|null
-     */
-    public ?array $selectorFees;
 
     /**
      * @var list<mixed>|null
@@ -43,8 +36,8 @@ final readonly class ExchangeQuoteAdjustments extends Record
     /**
      * Converts selected_fees into scoped ExchangeSelectedFee records.
      *
-     * Entries in selector_fees and checkbox_fees retain their original types because
-     * those lists allow installation-specific data.
+     * Match the selected fee IDs and scopes against the quote's available options.
+     * Entries in checkbox_fees preserve their installation-specific values.
      *
      * @param stdClass $raw
      * @throws ProtocolException
@@ -53,9 +46,7 @@ final readonly class ExchangeQuoteAdjustments extends Record
     {
         parent::__construct($raw);
         $this->cityId = isset($raw->city_id) ? Value::integer($raw->city_id) : null;
-        $this->selectedFeeType = isset($raw->selected_fee_type) ? Value::text($raw->selected_fee_type) : null;
         $this->selectedFees = isset($raw->selected_fees) ? Value::items($raw->selected_fees, ExchangeSelectedFee::decode(...)) : null;
-        $this->selectorFees = isset($raw->selector_fees) ? Value::items($raw->selector_fees, Value::extension(...)) : null;
         $this->checkboxFees = isset($raw->checkbox_fees) ? Value::items($raw->checkbox_fees, Value::extension(...)) : null;
         $this->cardVerificationRequired = isset($raw->card_verification_required) ? Value::flag($raw->card_verification_required) : null;
     }
