@@ -7,6 +7,7 @@ namespace IEXExchanger\Sdk\Input;
 use IEXExchanger\Sdk\Exception\InputException;
 use IEXExchanger\Sdk\Internal\Body;
 use IEXExchanger\Sdk\Internal\Guard;
+use IEXExchanger\Sdk\Internal\SavedExchange;
 use SensitiveParameter;
 
 /**
@@ -41,9 +42,7 @@ final readonly class Quote extends Body
         ?bool $cardVerificationRequired = null,
         #[SensitiveParameter] ?string $promoCode = null,
     ) {
-        if (!in_array($typeRate, [null, 0, 1, '0', '1', 'fixed', 'floating'], true)) {
-            throw new InputException('Unsupported rate mode.');
-        }
+        Guard::rateMode($typeRate);
         if ($selectedFees !== null && (count($selectedFees) > 1_024 || !array_is_list($selectedFees))) {
             throw new InputException('Expected a list of fee selections.');
         }
@@ -61,7 +60,7 @@ final readonly class Quote extends Body
     }
 
     /**
-     * Confirms a saved amount is still decimal text without re-encoding it.
+     * Checks the saved selector and pricing terms without re-encoding the request.
      * Return the selected route alongside the bytes to check the quoted direction.
      *
      * @param self|string $input Pricing choices or their original JSON representation.
@@ -70,7 +69,7 @@ final readonly class Quote extends Body
      * @internal
      * @return array{json: string, routeId: int|null}
      *
-     * @throws InputException When the saved object omits a valid decimal amount.
+     * @throws InputException When a saved request contains invalid or unsupported pricing fields.
      */
     public static function prepare(#[SensitiveParameter] self|string $input, int $maxBytes): array
     {
@@ -78,8 +77,6 @@ final readonly class Quote extends Body
             return ['json' => $input->json($maxBytes), 'routeId' => $input->routeId];
         }
         $body = self::inspect($input, $maxBytes);
-        Guard::amount($body->amount ?? null);
-
-        return ['json' => $input, 'routeId' => Guard::routeId((array) $body)];
+        return ['json' => $input, 'routeId' => SavedExchange::validate($body, order: false)];
     }
 }

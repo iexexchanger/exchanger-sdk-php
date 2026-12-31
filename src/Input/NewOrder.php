@@ -7,6 +7,7 @@ namespace IEXExchanger\Sdk\Input;
 use IEXExchanger\Sdk\Exception\InputException;
 use IEXExchanger\Sdk\Internal\Body;
 use IEXExchanger\Sdk\Internal\Guard;
+use IEXExchanger\Sdk\Internal\SavedExchange;
 use IEXExchanger\Sdk\Model\RouteSnapshot;
 use SensitiveParameter;
 
@@ -75,7 +76,7 @@ final readonly class NewOrder extends Body
     }
 
     /**
-     * Validates both monetary fields without changing caller-persisted JSON.
+     * Checks the saved order fields and pricing terms without changing caller-persisted JSON.
      * Keep the selected route with the bytes so a result for a different draft fails.
      *
      * @param self|string $input Approved order or its previously persisted JSON document.
@@ -84,7 +85,7 @@ final readonly class NewOrder extends Body
      * @internal
      * @return array{json: string, routeId: int|null}
      *
-     * @throws InputException If a saved operation has malformed JSON or a non-text monetary field.
+     * @throws InputException For malformed JSON, unsupported order fields or invalid pricing terms.
      */
     public static function prepare(#[SensitiveParameter] self|string $input, int $maxBytes): array
     {
@@ -93,11 +94,6 @@ final readonly class NewOrder extends Body
         }
 
         $body = self::inspect($input, $maxBytes);
-        Guard::amount($body->amount ?? null);
-        if (isset($body->outcome_amount)) {
-            Guard::amount($body->outcome_amount);
-        }
-
-        return ['json' => $input, 'routeId' => Guard::routeId((array) $body)];
+        return ['json' => $input, 'routeId' => SavedExchange::validate($body, order: true)];
     }
 }

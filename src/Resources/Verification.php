@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IEXExchanger\Sdk\Resources;
 
 use IEXExchanger\Sdk\Exception\InputException;
+use IEXExchanger\Sdk\Exception\ProtocolException;
 use IEXExchanger\Sdk\Input;
 use IEXExchanger\Sdk\Internal\Guard;
 use IEXExchanger\Sdk\Internal\Operation;
@@ -218,11 +219,11 @@ final readonly class Verification
     /**
      * Retrieves the status and review details of an identity verification owned by the client.
      *
-     * Keep the exact UUID from the submission response. Review comments or file references can
-     * contain personal information. Use the action endpoint to determine whether a rejection
-     * permits another submission.
+     * Keep the exact public reference from the submission response. Review comments can
+     * contain personal information. Use the action endpoint to determine whether a
+     * rejection permits another submission.
      *
-     * @param string|int $verification Opaque identity verification reference returned at submission.
+     * @param string $verification Opaque public reference from the submission's uuid field.
      * @param Options|null $options
      * @return Response<Model\IdentityVerification>
      *
@@ -235,13 +236,20 @@ final readonly class Verification
      * @see Verification::identityActions()
      */
     public function identity(
-        #[SensitiveParameter] string|int $verification,
+        #[SensitiveParameter] string $verification,
         #[SensitiveParameter] ?Options $options = null,
     ): Response {
         return $this->session->request(
             Operation::VerificationIdentity,
-            Value::field('verification', Model\IdentityVerification::decode(...)),
-            path: ['verification' => $verification],
+            Value::field('verification', static function (#[SensitiveParameter] mixed $value) use ($verification): Model\IdentityVerification {
+                $record = Model\IdentityVerification::decode($value);
+                if ($record->uuid !== $verification) {
+                    throw new ProtocolException('The response belongs to another identity submission.');
+                }
+
+                return $record;
+            }),
+            path: ['verification' => self::identityReference($verification)],
             options: $options,
         );
     }
@@ -253,8 +261,7 @@ final readonly class Verification
      * to collect replacement documents. Reading the actions does not restart the review or
      * consume file references.
      *
-     * @param string|int $verification Reference of the identity check whose next action is being
-     *     evaluated.
+     * @param string $verification Public reference of the identity check whose actions are requested.
      * @param Options|null $options
      * @return Response<Model\VerificationActionState>
      *
@@ -267,15 +274,40 @@ final readonly class Verification
      * @see Verification::identity()
      */
     public function identityActions(
-        #[SensitiveParameter] string|int $verification,
+        #[SensitiveParameter] string $verification,
         #[SensitiveParameter] ?Options $options = null,
     ): Response {
         return $this->session->request(
             Operation::VerificationIdentityActions,
-            Value::field('actions', Model\VerificationActionState::decode(...)),
-            path: ['verification' => $verification],
+            Value::field('actions', static function (#[SensitiveParameter] mixed $value) use ($verification): Model\VerificationActionState {
+                $actions = Model\VerificationActionState::decode($value);
+                if ($actions->status->verificationUuid !== $verification) {
+                    throw new ProtocolException('The actions belong to another identity submission.');
+                }
+
+                return $actions;
+            }),
+            path: ['verification' => self::identityReference($verification)],
             options: $options,
         );
+    }
+
+    /**
+     * Keeps both identity reads in the public reference namespace. A numeric
+     * record ID can select a different submission on the server.
+     *
+     * @param string $reference Value returned in the manual submission's uuid field.
+     * @return string Unmodified reference for the signed path.
+     *
+     * @throws InputException If the supplied reference is blank or numeric.
+     */
+    private static function identityReference(#[SensitiveParameter] string $reference): string
+    {
+        if (!Value::isIdentityReference($reference)) {
+            throw new InputException('Use the public reference returned with the identity submission.');
+        }
+
+        return $reference;
     }
 
     /**

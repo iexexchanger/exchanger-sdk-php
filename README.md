@@ -12,7 +12,7 @@ Use PHP 8.5 with the cURL extension and Composer 2. The SDK requires [Guzzle 8](
 composer require iexexchanger/exchanger-sdk-php
 ```
 
-**Upgrading from 0.1.x?** Version 0.2 changes the client constructor, resource methods and response fields. Review the [migration table](CHANGELOG.md#breaking-changes) before upgrading.
+The installation command targets the published release. The [changelog](CHANGELOG.md) lists changes on `main` that are pending release.
 
 ## Check your connection
 
@@ -70,7 +70,25 @@ if ($review->canCreateOrder) {
 
 Preflight checks the proposed order without creating it. Use `$client->catalog->capabilities(17)` to discover required fields and uploads. Repeat preflight after completing the form.
 
-Once the customer confirms the terms, save `$body` and a unique operation key together. Use that pair for `$client->exchange->submit($body, $key)`. The [submission example](examples/08-create-order.php) reads an already prepared request from disk.
+## Submit and track an order
+
+After the customer approves the terms, store the exact bytes from `$order->json()` together with a unique operation key. Call the first function from a worker that has loaded this pair. Save the returned public ID before scheduling a status check.
+
+```php
+function submitApprovedOrder(Exchanger $client, string $body, string $key): string
+{
+    $reply = $client->exchange->submit($body, $key);
+
+    return $reply->data->publicId;
+}
+
+function readOrderState(Exchanger $client, string $publicId): string
+{
+    return $client->orders->summary($publicId)->data->status->key;
+}
+```
+
+If submission times out, [retry with the same bytes and key](docs/workflows.md#recover-a-write-after-a-timeout). Once you have the public ID, use it for subsequent reads. See the runnable examples for [submission](examples/08-create-order.php) and [tracking](examples/05-order-status.php).
 
 ## Read order history
 

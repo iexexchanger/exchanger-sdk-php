@@ -196,7 +196,8 @@ final class SandboxScenarioTest extends TestCase
         $identity = $client->verification->submitIdentity(new Input\Identity(
             fields: ['full_name' => 'Synthetic PHP SDK Applicant'],
         ))->data;
-        self::assertNotNull($identity->uuid);
+        self::assertSame('manual_kyc', $identity->source);
+        self::assertNotSame('', $identity->uuid);
         $this->operate($operator, 'approve-identity', $data['partner'], $identity->uuid);
         self::assertSame('approved', $client->verification->identity($identity->uuid)->data->status->key);
         self::assertSame(200, $client->verification->identityActions($identity->uuid)->meta->httpStatus);

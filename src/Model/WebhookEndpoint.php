@@ -60,8 +60,8 @@ readonly class WebhookEndpoint extends Record
      * Associates the callback URL with the endpoint ID, status, signing algorithm and
      * list of event names.
      *
-     * An absent failure_count remains null so a missing health metric cannot be
-     * interpreted as zero delivery failures.
+     * The endpoint may omit its version. A present version must identify the same
+     * v2 protocol as the signing algorithm, including on secret rotation.
      *
      * @param stdClass $raw
      * @throws ProtocolException
@@ -69,13 +69,21 @@ readonly class WebhookEndpoint extends Record
     protected function __construct(#[SensitiveParameter] stdClass $raw)
     {
         parent::__construct($raw);
-        $this->payloadVersion = isset($raw->payload_version) ? Value::text($raw->payload_version) : null;
+        $this->payloadVersion = property_exists($raw, 'payload_version')
+            ? Value::text($raw->payload_version)
+            : null;
+        if ($this->payloadVersion !== null && $this->payloadVersion !== 'v2') {
+            throw new ProtocolException('Unsupported webhook endpoint payload version.');
+        }
         $this->id = Value::text($raw->id ?? null);
         $this->name = Value::text($raw->name ?? null);
         $this->url = Value::text($raw->url ?? null);
         $this->events = Value::items($raw->events ?? null, Value::text(...));
         $this->status = Value::text($raw->status ?? null);
         $this->signingAlgorithm = Value::text($raw->signing_algorithm ?? null);
+        if ($this->signingAlgorithm !== 'hmac-sha256-v2') {
+            throw new ProtocolException('Unsupported webhook endpoint signing algorithm.');
+        }
         $this->secretFingerprint = isset($raw->secret_fingerprint) ? Value::text($raw->secret_fingerprint) : null;
         $this->failureCount = isset($raw->failure_count) ? Value::integer($raw->failure_count) : null;
         $this->lastDeliveryAt = isset($raw->last_delivery_at) ? Value::text($raw->last_delivery_at) : null;

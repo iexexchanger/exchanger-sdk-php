@@ -11,9 +11,10 @@ use SensitiveParameter;
 use stdClass;
 
 /**
- * Defines an expected request field, its source and allowed alternatives.
+ * Identifies the request key and validation rules for one checkout field.
  *
- * Use the field key when transferring the customer's answer.
+ * Build the control from its schema and submit the answer under the exact key.
+ * The field source determines which part of the form owns that answer.
  *
  * @see RouteCapabilities
  */
@@ -26,11 +27,6 @@ final readonly class RouteCapabilityField extends Record
     public string $type;
 
     public string $source;
-
-    /**
-     * @var list<string>|null
-     */
-    public ?array $aliases;
 
     /**
      * @var list<string>|null
@@ -63,7 +59,6 @@ final readonly class RouteCapabilityField extends Record
         $this->required = Value::flag($raw->required ?? null);
         $this->type = Value::text($raw->type ?? null);
         $this->source = Value::text($raw->source ?? null);
-        $this->aliases = isset($raw->aliases) ? Value::items($raw->aliases, Value::text(...)) : null;
         $this->alternatives = isset($raw->alternatives) ? Value::items($raw->alternatives, Value::text(...)) : null;
         $this->allowed = isset($raw->allowed) ? Value::items($raw->allowed, Value::identifier(...)) : null;
         $this->schema = isset($raw->schema) ? Value::container($raw->schema) : null;

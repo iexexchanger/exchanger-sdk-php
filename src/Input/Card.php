@@ -19,13 +19,13 @@ final readonly class Card extends Body
      * Preserves card formatting, optional order scope and photo ordering.
      *
      * @param string $cardNumber Number as supplied by the customer, including any formatting.
-     * @param string $fileIntent Committed intent ID for the primary card photograph.
+     * @param string $fileIntent Committed intent UUID for the primary card photograph.
      * @param string|null $order The order scope required by the current verification flow.
      * @param int|null $currencyId Currency context for a verification tied to one payment method.
      * @param string|null $name Cardholder name entered on the verification form.
      * @param list<string>|null $additionalFileIntents
      *
-     * @throws InputException If the photo list contains duplicates, exceeds five extra images or reuses the primary image.
+     * @throws InputException For invalid or reused intent UUIDs, or more than five extra images.
      */
     public function __construct(
         #[SensitiveParameter] string $cardNumber,
@@ -35,15 +35,10 @@ final readonly class Card extends Body
         #[SensitiveParameter] ?string $name = null,
         #[SensitiveParameter] ?array $additionalFileIntents = null,
     ) {
-        if ($additionalFileIntents !== null) {
-            $photos = Guard::strings($additionalFileIntents, 5);
-            if (count(array_unique($photos)) !== count($photos) || in_array($fileIntent, $photos, true)) {
-                throw new InputException('Each card photo requires its own intent.');
-            }
-        }
+        Guard::uploadGroups([[$fileIntent], $additionalFileIntents ?? []], 5);
         parent::__construct([
             'card_number' => Guard::text($cardNumber),
-            'file_intent' => Guard::text($fileIntent),
+            'file_intent' => $fileIntent,
             'order' => $order,
             'currency_id' => Guard::optionalId($currencyId),
             'name' => $name,

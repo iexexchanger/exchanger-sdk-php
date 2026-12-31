@@ -70,6 +70,49 @@ final class ResourceSafetyTest extends TestCase
         yield 'duplicate order amount' => [static fn (Exchanger $client) => $client->exchange->submit('{"route_id":1,"amount":"1","amount":"10"}', 'order-replay')];
         yield 'duplicate nested form value' => [static fn (Exchanger $client) => $client->exchange->preflight('{"route_id":1,"amount":"1","user_fields":{"items":[{"code":"007","c\u006fde":"001"}]}}')];
         yield 'snapshot belongs to another route' => [static fn (Exchanger $client) => $client->exchange->preflight('{"route_id":1,"amount":"1","snapshot":{"route_id":2}}')];
+        foreach ([
+            'direction_id', 'income_payment_system', 'outcome_payment_system', 'from_code', 'to_code',
+            'income_amount', 'selected_fee_type', 'selector_fees', 'checkbox_fees', 'Amount', 'unknown',
+        ] as $field) {
+            $saved = json_encode(['amount' => '1.00', 'route_id' => 1, $field => null], JSON_THROW_ON_ERROR);
+            yield 'unexpected quote key '.$field => [static fn (Exchanger $client) => $client->exchange->quote($saved)];
+            yield 'unexpected order key '.$field => [static fn (Exchanger $client) => $client->exchange->submit($saved, 'order-replay')];
+        }
+        foreach (['email', 'receive_amount', 'from_requisite', 'to_requisite', 'income_code'] as $field) {
+            $saved = json_encode([
+                'amount' => '1.00', 'route_id' => 1, 'outcome_amount' => '1.00',
+                'income_account' => self::CANARY, 'outcome_account' => self::CANARY, $field => self::CANARY,
+            ], JSON_THROW_ON_ERROR);
+            yield 'unexpected order key '.$field => [static fn (Exchanger $client) => $client->exchange->preflight($saved)];
+        }
+        yield 'order field in a quote' => [static fn (Exchanger $client) => $client->exchange->quote('{"amount":"1","route_id":1,"user_fields":{}}')];
+        yield 'ambiguous route' => [static fn (Exchanger $client) => $client->exchange->quote('{"amount":"1","route_id":1,"from":"USD","to":"EUR"}')];
+        yield 'missing currency' => [static fn (Exchanger $client) => $client->exchange->submit('{"amount":"1","from_currency_id":2}', 'order-replay')];
+        yield 'ambiguous currency' => [static fn (Exchanger $client) => $client->exchange->preflight('{"amount":"1","from":"USD","from_currency_id":2,"to":"EUR"}')];
+        yield 'absent selector' => [static fn (Exchanger $client) => $client->exchange->preflight('{"amount":"1","snapshot":{"route_id":1}}')];
+        yield 'saved rate out of range' => [static fn (Exchanger $client) => $client->exchange->quote('{"amount":"1","route_id":1,"type_rate":2}')];
+        yield 'saved boolean rate' => [static fn (Exchanger $client) => $client->exchange->simulate('{"amount":"1","route_id":1,"type_rate":true}')];
+        yield 'fee object in a quote' => [static fn (Exchanger $client) => $client->exchange->quote('{"amount":"1","route_id":1,"selected_fees":{"0":{"id":7}}}')];
+        yield 'null fee list' => [static fn (Exchanger $client) => $client->exchange->quote('{"amount":"1","route_id":1,"selected_fees":null}')];
+        yield 'fee map in an order' => [static fn (Exchanger $client) => $client->exchange->submit('{"amount":"1","route_id":1,"selected_fees":{"fee":7}}', 'order-replay')];
+        yield 'saved fee without ID' => [static fn (Exchanger $client) => $client->exchange->preflight('{"amount":"1","route_id":1,"selected_fees":[{"scope":"common"}]}')];
+        yield 'saved fee without object' => [static fn (Exchanger $client) => $client->exchange->quote('{"amount":"1","route_id":1,"selected_fees":[7]}')];
+        yield 'zero fee identifier' => [static fn (Exchanger $client) => $client->exchange->quote('{"amount":"1","route_id":1,"selected_fees":[{"id":0}]}')];
+        yield 'unknown field in fee' => [static fn (Exchanger $client) => $client->exchange->quote('{"amount":"1","route_id":1,"selected_fees":[{"id":7,"selected_fee_type":"common"}]}')];
+        yield 'saved invalid fee scope' => [static fn (Exchanger $client) => $client->exchange->submit('{"amount":"1","route_id":1,"selected_fees":[{"id":1,"scope":"route"}]}', 'order-replay')];
+        foreach ([
+            'unknown method' => ['method' => 'other'],
+            'extra agreement field' => ['method' => 'agreement', 'office_id' => null],
+            'office address' => ['method' => 'office', 'office_id' => 7, 'address' => self::CANARY],
+            'missing office' => ['method' => 'office'],
+            'invalid office' => ['method' => 'office', 'office_id' => 0],
+            'courier office' => ['method' => 'courier', 'address' => self::CANARY, 'office_id' => 7],
+            'blank courier address' => ['method' => 'courier', 'address' => ' '],
+            'non-string courier address' => ['method' => 'courier', 'address' => 1],
+        ] as $problem => $handover) {
+            $saved = json_encode(['amount' => '1.00', 'route_id' => 1, 'handover' => $handover], JSON_THROW_ON_ERROR);
+            yield 'handover '.$problem => [static fn (Exchanger $client) => $client->exchange->submit($saved, 'order-replay')];
+        }
         yield 'unsupported fee scope' => [static fn () => new Input\Fee(7, 'route')];
         yield 'invisible form key' => [static fn () => new Input\NewOrder($quote, fieldsOut: ["\0hidden" => 'destination'])->json()];
         yield 'amount precision' => [static fn () => new Input\Payout(1, 'destination', '0.0000000000000000001')];
@@ -84,7 +127,25 @@ final class ResourceSafetyTest extends TestCase
         yield 'zero order' => [static fn (Exchanger $client) => $client->verification->requirements('0')];
         yield 'oversized order' => [static fn (Exchanger $client) => $client->verification->requirements(str_repeat('x', 129))];
         yield 'no verification' => [static fn () => new Input\Verification()];
-        yield 'reused photo' => [static fn () => new Input\Card(self::CANARY, 'photo', additionalFileIntents: ['photo'])];
+        $uuid = self::pendingIntent()['uuid'];
+        yield 'reused photo' => [static fn () => new Input\Card(self::CANARY, $uuid, additionalFileIntents: [strtoupper($uuid)])];
+        yield 'reused identity document' => [static fn () => new Input\Identity(fileIntentsByField: ['id' => [$uuid, strtoupper($uuid)]])];
+        yield 'same upload in two fields' => [static fn () => new Input\Identity(fileIntentsByField: ['front' => [$uuid], 'back' => [$uuid]])];
+        yield 'numeric identity lookup' => [static fn (Exchanger $client) => $client->verification->identity('00015')];
+        yield 'numeric identity actions' => [static fn (Exchanger $client) => $client->verification->identityActions('15')];
+        yield 'blank identity reference' => [static fn (Exchanger $client) => $client->verification->identity(' ')];
+        foreach (['numeric' => '15', 'malformed' => self::CANARY] as $kind => $invalid) {
+            yield $kind.' upload lookup' => [static fn (Exchanger $client) => $client->files->status($invalid)];
+            yield $kind.' upload commit' => [static fn (Exchanger $client) => $client->files->commit($invalid, new Upload('card.jpg', 'fixture'))];
+            yield $kind.' main photo' => [static fn (Exchanger $client) => $client->verification->submitCard(new Input\Card(self::CANARY, $invalid))];
+            yield $kind.' additional photo' => [static fn (Exchanger $client) => $client->verification->submit(
+                'order',
+                new Input\Verification(card: new Input\Card(self::CANARY, $uuid, additionalFileIntents: [$invalid])),
+            )];
+            yield $kind.' identity document' => [static fn (Exchanger $client) => $client->verification->submitIdentity(
+                new Input\Identity(fileIntentsByField: ['id' => [$invalid]]),
+            )];
+        }
         yield 'wide form' => [static fn () => new Input\NewOrder($quote, fieldsIn: array_fill(0, 50_001, null))];
         yield 'cursor with page number' => [static fn () => new Page(page: 1, cursorMode: true)];
         yield 'empty cursor' => [static fn () => Page::cursor('')];
@@ -94,6 +155,7 @@ final class ResourceSafetyTest extends TestCase
         yield 'missing selector' => [static fn (Exchanger $client) => $client->catalog->route(0)];
         yield 'oversized path' => [static fn (Exchanger $client) => $client->orders->summary(str_repeat('x', 4_097))];
         yield 'non-HTTPS webhook' => [static fn () => new Input\Subscription('name', 'http://example.test', ['api.test'])];
+        yield 'non-HTTPS webhook update' => [static fn () => new Input\ChangeSubscription(url: 'http://example.test')];
         yield 'nonpositive maximum' => [static fn (Exchanger $client) => iterator_to_array($client->catalog->routePages(-1))];
     }
 
@@ -115,12 +177,14 @@ final class ResourceSafetyTest extends TestCase
                 'timestamp' => '2026-12-31T08:15:00Z',
             ],
         ], JSON_THROW_ON_ERROR);
-        $mock = new MockHandler([new Response(422, [], $rejection), new Response(422, [], $rejection)]);
+        $mock = new MockHandler();
         $client = self::client($mock);
-        $orders = ' { "route_id": 4, "amount":"123.4500", "user_fields": {"x":"\\/","items":[{"code":"a:b"},{"code":"b:c"}]} }'."\n";
+        $orders = ' { "route_id": 4, "amount":"123.4500", "user_fields": {"email":"\\/","items":[{"code":"a:b"},{"code":"b:c"}]},'
+            .' "extra_out":{"enabled":false}, "snapshot":{"route_id":4,"selector_fees":{}}, "fields_out":{"receive_amount":"00"} }'."\n";
         $withdrawal = ' { "wallet" : "destination", "currency_id": 2, "amount":"1.0000100" } ';
 
         foreach ([$orders, $withdrawal] as $index => $bytes) {
+            $mock->append(new Response(422, [], $rejection));
             $key = 'replay-contract-'.$index;
             try {
                 if ($index === 0) {
@@ -136,6 +200,31 @@ final class ResourceSafetyTest extends TestCase
             self::assertNotNull($request);
             self::assertSame($bytes, (string) $request->getBody());
             self::assertSame($key, $request->getHeaderLine('Idempotency-Key'));
+        }
+
+        foreach (['0', '1', '"0"', '"1"', '"fixed"', '"floating"', 'null'] as $rate) {
+            $bytes = ' {"amount":"001.00", "from":"USD", "to_currency_id":12, "type_rate":'.$rate
+                .', "selected_fees":[{"id":7,"scope":"common"}], "checkbox_agreements":{"email":false}} ';
+            $mock->append(new Response(422, [], $rejection));
+            try {
+                $client->exchange->quote($bytes);
+                self::fail('The quote rejection was lost.');
+            } catch (ApiException $error) {
+                self::assertSame('example', $error->errorCode);
+            }
+            self::assertSame($bytes, (string) $mock->getLastRequest()?->getBody());
+        }
+
+        foreach (['{"method":"agreement"}', '{"method":"office", "office_id":7}', '{"address":"Front door", "method":"courier"}'] as $handover) {
+            $bytes = ' {"amount":"10.00", "route_id":1, "handover":'.$handover.'} ';
+            $mock->append(new Response(422, [], $rejection));
+            try {
+                $client->exchange->preflight($bytes);
+                self::fail('The handover rejection was lost.');
+            } catch (ApiException $error) {
+                self::assertSame('example', $error->errorCode);
+            }
+            self::assertSame($bytes, (string) $mock->getLastRequest()?->getBody());
         }
     }
 
@@ -192,6 +281,48 @@ final class ResourceSafetyTest extends TestCase
             'snapshot' => $snapshot,
         ];
         $verification = ['required' => false, 'current' => ['key' => 'not_submitted', 'label' => '', 'is_final_approved' => false]];
+        $identity = self::identityRecord();
+        unset($identity['source']);
+        yield 'identity missing manual source' => [
+            ['verification' => $identity],
+            static fn (Exchanger $client) => $client->verification->submitIdentity(new Input\Identity()),
+        ];
+        yield 'wrong source in order identity' => [
+            [
+                'submitted' => ['identity' => ['source' => 'other'] + $identity],
+                'requirements' => ['identity' => $verification, 'card' => $verification],
+            ],
+            static fn (Exchanger $client) => $client->verification->submit('order', new Input\Verification(identity: new Input\Identity())),
+        ];
+        foreach ([null, ' ', '00001'] as $index => $invalid) {
+            yield 'invalid public identity reference '.$index => [
+                ['verification' => ['uuid' => $invalid] + self::identityRecord()],
+                static fn (Exchanger $client) => $client->verification->identity('KYC-001'),
+            ];
+        }
+        yield 'wrong identity reference' => [
+            ['verification' => self::identityRecord()],
+            static fn (Exchanger $client) => $client->verification->identity('KYC-002'),
+        ];
+        foreach (['verification_uuid' => 'KYC-002', 'verification_id' => 2] as $key => $value) {
+            $mismatched = self::identityRecord();
+            $mismatched['status'][$key] = $value;
+            yield 'identity disagrees with status '.$key => [
+                ['verification' => $mismatched],
+                static fn (Exchanger $client) => $client->verification->submitIdentity(new Input\Identity()),
+            ];
+        }
+        $unbound = $identity['status'];
+        unset($unbound['verification_uuid']);
+        foreach (['wrong' => $identity['status'], 'missing' => $unbound] as $problem => $status) {
+            yield $problem.' identity action reference' => [
+                ['actions' => [
+                    'status' => $status,
+                    'allowed_actions' => ['wait_review' => ['allowed' => true], 'resubmit_after_reject' => ['allowed' => false]],
+                ]],
+                static fn (Exchanger $client) => $client->verification->identityActions('KYC-002'),
+            ];
+        }
         $preflight = $pricing + [
             'allowed' => true, 'can_create_order' => true, 'checks' => ['local' => 'passed', 'external' => 'deferred'],
             'missing_fields' => [], 'validation_errors' => [], 'validation_issues' => [],
@@ -350,7 +481,7 @@ final class ResourceSafetyTest extends TestCase
         ];
         yield 'commit returned a pending intent' => [
             ['upload_intent' => $intent],
-            static fn (Exchanger $client) => $client->files->commit('15', $photo),
+            static fn (Exchanger $client) => $client->files->commit($intent['uuid'], $photo),
         ];
         yield 'commit refers to another UUID' => [
             ['upload_intent' => $committed],
@@ -358,11 +489,11 @@ final class ResourceSafetyTest extends TestCase
         ];
         yield 'commit changed the uploaded file length' => [
             ['upload_intent' => ['file' => ['size' => 8]] + $committed],
-            static fn (Exchanger $client) => $client->files->commit('15', $photo),
+            static fn (Exchanger $client) => $client->files->commit($intent['uuid'], $photo),
         ];
-        yield 'status refers to another numeric ID' => [
+        yield 'status refers to another UUID' => [
             ['upload_intent' => $intent],
-            static fn (Exchanger $client) => $client->files->status('00016'),
+            static fn (Exchanger $client) => $client->files->status('abcdef01-1234-4000-8000-000000000002'),
         ];
         foreach ([
             'missing upload UUID format' => ['uuid' => self::CANARY],
@@ -383,7 +514,7 @@ final class ResourceSafetyTest extends TestCase
     }
 
     /**
-     * Reserves a card photograph and follows the slot by either supported identifier.
+     * Reserves a card photograph and follows the slot using its returned UUID.
      * A post-commit recovery can already report consumption. Reads must also preserve
      * newer states and a pending slot disabled by a change to the upload policy.
      *
@@ -407,13 +538,64 @@ final class ResourceSafetyTest extends TestCase
         $photo = new Upload('card.jpg', 'synthetic', 'image/jpeg');
         $stored = $files->commit(strtoupper($pending->uuid), $photo)->data;
         self::assertSame($checksum, $stored->file->checksum);
-        $recovered = $files->commit('00015', $photo)->data;
+        $recovered = $files->commit($pending->uuid, $photo)->data;
         self::assertSame('consumed', $recovered->status);
         self::assertNull($recovered->file->size);
-        self::assertSame('future_state', $files->status('015')->data->status);
+        self::assertSame('future_state', $files->status($pending->uuid)->data->status);
         $disabled = $files->status(strtoupper($pending->uuid))->data;
         self::assertSame(0, $disabled->maxBytes);
         self::assertSame([], $disabled->allowedExtensions);
+    }
+
+    /**
+     * Follows a manual review using its opaque public reference. Extra response
+     * fields are ignored and each document retains its original upload UUID.
+     *
+     * @return void
+     */
+    public function testIdentityUsesOpaquePublicReferenceAndDocumentUuids(): void
+    {
+        $record = self::identityRecord() + ['full_name' => false, 'files' => false];
+        $mock = new MockHandler([
+            self::envelope(['verification' => $record]),
+            self::envelope(['verification' => $record]),
+            self::envelope(['actions' => [
+                'status' => $record['status'],
+                'allowed_actions' => ['wait_review' => ['allowed' => true], 'resubmit_after_reject' => ['allowed' => false]],
+            ]]),
+        ]);
+        $verification = self::client($mock)->verification;
+        $document = strtoupper(self::pendingIntent()['uuid']);
+        $input = new Input\Identity(fileIntentsByField: ['id' => [$document]]);
+        $submitted = $verification->submitIdentity($input)->data;
+        self::assertStringContainsString($document, (string) $mock->getLastRequest()?->getBody());
+        self::assertSame('manual_kyc', $submitted->source);
+        self::assertSame('KYC-001', $submitted->uuid);
+        self::assertSame('pending', $verification->identity($submitted->uuid)->data->status->key);
+        self::assertTrue($verification->identityActions($submitted->uuid)->data->allowedActions->waitReview->allowed);
+    }
+
+    /**
+     * Supplies a manual submission with an opaque reference distinct from its
+     * database ID and any of its uploaded documents.
+     *
+     * @return array{id:int, uuid:string, source:string, purpose:string, status:array<string, mixed>, review:array<string, null>, created_at:null, updated_at:null}
+     */
+    private static function identityRecord(): array
+    {
+        return [
+            'id' => 1,
+            'uuid' => 'KYC-001',
+            'source' => 'manual_kyc',
+            'purpose' => 'identity',
+            'status' => [
+                'key' => 'pending', 'label' => 'Pending', 'is_final_approved' => false,
+                'verification_id' => 1, 'verification_uuid' => 'KYC-001',
+            ],
+            'review' => ['reason' => null, 'comment' => null, 'reviewed_at' => null],
+            'created_at' => null,
+            'updated_at' => null,
+        ];
     }
 
     /**

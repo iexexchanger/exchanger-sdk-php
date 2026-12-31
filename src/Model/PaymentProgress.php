@@ -40,8 +40,9 @@ final readonly class PaymentProgress extends Record
      * Checks provider confirmation against its recorded instant. The server derives
      * the flag from that timestamp, independently of the customer's declaration.
      *
-     * A legacy payment may have no confirmation or current status. Both fields must
-     * still be present so a partial response cannot masquerade as a pending payment.
+     * Both provider_confirmed_at and current_status must be present. A null timestamp
+     * means the API has no recorded confirmation. The current status can be null
+     * independently of that confirmation.
      *
      * @param stdClass $raw
      * @throws ProtocolException

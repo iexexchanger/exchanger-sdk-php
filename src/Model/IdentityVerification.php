@@ -13,7 +13,8 @@ use stdClass;
 /**
  * Tracks the status and review of an identity submission.
  *
- * Use its returned UUID for follow-up calls and keep personal information private.
+ * Use the opaque public reference in uuid for follow-up calls. Submitted form
+ * values and documents remain with the reviewer.
  *
  * @see VerificationSubmissions
  * @see \IEXExchanger\Sdk\Resources\Verification::identity()
@@ -23,18 +24,11 @@ final readonly class IdentityVerification extends Record
 {
     public int $id;
 
-    public ?string $uuid;
+    public string $uuid;
 
-    public ?string $source;
+    public string $source;
 
     public string $purpose;
-
-    public ?string $fullName;
-
-    /**
-     * @var list<string>|null
-     */
-    public ?array $files;
 
     public VerificationStatus $status;
 
@@ -45,11 +39,10 @@ final readonly class IdentityVerification extends Record
     public ?string $updatedAt;
 
     /**
-     * Requires a numeric submission ID and purpose, then maps status and review to
-     * distinct records.
+     * Checks the manual review source and public reference before exposing a
+     * submission through either the identity or order workflow.
      *
-     * The uuid, created_at and updated_at keys remain mandatory even when their values
-     * are explicitly null.
+     * The created_at and updated_at keys remain mandatory when their values are null.
      *
      * @param stdClass $raw
      * @throws ProtocolException
@@ -58,12 +51,17 @@ final readonly class IdentityVerification extends Record
     {
         parent::__construct($raw);
         $this->id = Value::integer($raw->id ?? null);
-        $this->uuid = Value::nullable($raw, 'uuid', Value::text(...));
-        $this->source = isset($raw->source) ? Value::text($raw->source) : null;
+        $this->uuid = Value::text($raw->uuid ?? null);
+        $this->source = Value::text($raw->source ?? null);
+        if ($this->source !== 'manual_kyc' || !Value::isIdentityReference($this->uuid)) {
+            throw new ProtocolException('Expected a manual identity submission with a public reference.');
+        }
         $this->purpose = Value::text($raw->purpose ?? null);
-        $this->fullName = isset($raw->full_name) ? Value::text($raw->full_name) : null;
-        $this->files = isset($raw->files) ? Value::items($raw->files, Value::text(...)) : null;
         $this->status = VerificationStatus::decode($raw->status ?? null);
+        Value::sameId($this->id, $this->status->verificationId);
+        if ($this->status->verificationUuid !== null && $this->status->verificationUuid !== $this->uuid) {
+            throw new ProtocolException('The review status belongs to another identity submission.');
+        }
         $this->review = IdentityReview::decode($raw->review ?? null);
         $this->createdAt = Value::nullable($raw, 'created_at', Value::text(...));
         $this->updatedAt = Value::nullable($raw, 'updated_at', Value::text(...));

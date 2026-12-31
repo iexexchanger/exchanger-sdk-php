@@ -14,13 +14,14 @@ require __DIR__.'/Console.php';
  */
 Console::run(static function (Exchanger $client): array {
     $key = Console::optional('IEX_SDK_FIELD_KEY');
-    $answer = Console::optional('IEX_SDK_FIELD_VALUE');
-    if (($key === null) !== ($answer === null)) {
+    // An empty string can match a condition. Only an unset variable means no answer.
+    $answer = getenv('IEX_SDK_FIELD_VALUE');
+    if (($key === null) !== ($answer === false)) {
         Console::stop('Supply IEX_SDK_FIELD_KEY and IEX_SDK_FIELD_VALUE together.');
     }
 
     // Preserve option codes such as "007" and use this group's selections only.
-    $selections = $key !== null && $answer !== null ? [$key => $answer] : [];
+    $selections = $key !== null && $answer !== false ? [$key => $answer] : [];
     $route = $client->catalog->capabilities(Console::routeId());
     $fields = [];
     foreach ($route->data->dynamicFields->directionFields ?? [] as $field) {

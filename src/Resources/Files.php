@@ -80,13 +80,13 @@ final readonly class Files
     }
 
     /**
-     * Inspects a temporary upload by its intent UUID or numeric ID.
+     * Inspects a temporary upload using the intent UUID returned at allocation.
      *
      * Check the reported status, file metadata and commit or consumption timestamps before
      * retrying a transfer. If the intent has expired or been consumed, request an appropriate
      * new slot for new evidence.
      *
-     * @param string $intent UUID or positive decimal ID returned at allocation.
+     * @param string $intent UUID from the reservation's uuid field.
      * @param Options|null $options
      * @return Response<Model\UploadIntent>
      *
@@ -104,7 +104,7 @@ final readonly class Files
         return $this->session->request(
             Operation::FilesStatus,
             self::intentDecoder($intent),
-            path: ['intent' => $intent],
+            path: ['intent' => Guard::uploadIntent($intent)],
             options: $options,
         );
     }
@@ -116,7 +116,7 @@ final readonly class Files
      * The committed UUID can then be supplied with the appropriate verification. Inspect the
      * intent after a timeout before attempting another upload.
      *
-     * @param string $intent UUID or positive decimal ID of the reserved upload slot.
+     * @param string $intent UUID of the reserved upload slot.
      * @param Upload $upload Original document or photo bytes with the intended filename and media type.
      * @param Options|null $options
      * @return Response<Model\UploadIntent>
@@ -138,7 +138,7 @@ final readonly class Files
         return $this->session->request(
             Operation::FilesCommit,
             self::intentDecoder($intent, strlen($upload->bytes)),
-            path: ['intent' => $intent],
+            path: ['intent' => Guard::uploadIntent($intent)],
             upload: $upload,
             options: $options,
         );
@@ -146,7 +146,7 @@ final readonly class Files
 
     /**
      * Binds a response to the requested slot without altering the signed path.
-     * Numeric lookups ignore leading zeroes and UUID lookups ignore letter case.
+     * UUID comparison ignores letter case while the request preserves it.
      *
      * Reads preserve new server states. A successful commit can return a stored
      * file already consumed during recovery. Its size, when present, describes
@@ -160,10 +160,7 @@ final readonly class Files
     {
         return Value::field('upload_intent', static function (#[SensitiveParameter] mixed $value) use ($reference, $uploadBytes): Model\UploadIntent {
             $intent = Model\UploadIntent::decode($value);
-            $matches = preg_match('/\A[0-9]+\z/', $reference) === 1
-                ? ltrim($reference, '0') === (string) $intent->id
-                : strcasecmp($reference, $intent->uuid) === 0;
-            if (!$matches) {
+            if (strcasecmp($reference, $intent->uuid) !== 0) {
                 throw new ProtocolException('The response belongs to another upload intent.');
             }
             if ($uploadBytes !== null) {

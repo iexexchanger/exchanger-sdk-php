@@ -11,7 +11,8 @@ use SensitiveParameter;
 
 /**
  * Groups identity answers and committed upload intents by published field key.
- * A field with multiple documents carries its own list of intent identifiers.
+ * Each field carries its own list of upload UUIDs. An intent can be used once
+ * across the entire submission.
  */
 final readonly class Identity extends Body
 {
@@ -21,19 +22,14 @@ final readonly class Identity extends Body
      * @param array<string, scalar|array<mixed>|null> $fields
      * @param array<string, list<string>> $fileIntentsByField
      *
-     * @throws InputException If the form exceeds 80 fields, 30 document keys or ten unique intents per document key.
+     * @throws InputException For invalid or reused UUIDs, more than 80 fields, 30 document keys or ten intents per key.
      */
     public function __construct(
         #[SensitiveParameter] array $fields = [],
         #[SensitiveParameter] array $fileIntentsByField = [],
     ) {
         $intents = Guard::map($fileIntentsByField, 30);
-        foreach ($fileIntentsByField as $identifiers) {
-            $unique = array_unique(Guard::strings($identifiers, 10));
-            if (count($unique) !== count($identifiers)) {
-                throw new InputException('Duplicate file intent in an identity field.');
-            }
-        }
+        Guard::uploadGroups($fileIntentsByField, 10);
         parent::__construct([
             'fields' => Guard::map($fields, 80),
             'file_intents_by_field' => $intents,

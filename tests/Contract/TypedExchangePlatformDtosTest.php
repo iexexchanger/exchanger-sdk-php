@@ -212,6 +212,13 @@ final class TypedExchangePlatformDtosTest extends TestCase
                     'required_scopes_any' => ['future:write', 'future:admin'],
                 ],
             ],
+            'fields' => [[
+                'key' => 'amount',
+                'type' => 'decimal',
+                'source' => 'amount',
+                'required' => true,
+                'aliases' => ['income_amount'],
+            ]],
             'endpoints' => ['future_endpoint' => '/future/{id}'],
             'snapshot' => self::snapshot(),
             'future_contract_data' => ['version' => 2],
@@ -223,6 +230,9 @@ final class TypedExchangePlatformDtosTest extends TestCase
         self::assertNull($capabilities->actions['future_action']->authorized);
         self::assertSame(['future:write', 'future:admin'], $capabilities->actions['future_action']->requiredScopesAny);
         self::assertSame('/future/{id}', $capabilities->endpoints['future_endpoint']);
+        $field = $capabilities->fields[0] ?? self::fail('Missing route amount field.');
+        self::assertSame('amount', $field->key);
+        self::assertArrayNotHasKey('aliases', get_object_vars($field));
         self::assertSame($wire, $capabilities->raw);
     }
 

@@ -36,8 +36,8 @@ final readonly class TestDelivery extends Record
      * Associates the scheduled delivery with endpoint_id and reads the payload and
      * signature versions separately.
      *
-     * The test response must explicitly set retry_blocked_reason to null for each new
-     * delivery.
+     * Each newly scheduled test delivery must advertise v2 for both fields and
+     * explicitly set retry_blocked_reason to null.
      *
      * @param stdClass $raw
      * @throws ProtocolException
@@ -47,6 +47,9 @@ final readonly class TestDelivery extends Record
         parent::__construct($raw);
         $this->payloadVersion = Value::text($raw->payload_version ?? null);
         $this->signatureVersion = Value::text($raw->signature_version ?? null);
+        if ($this->payloadVersion !== 'v2' || $this->signatureVersion !== 'v2') {
+            throw new ProtocolException('Unsupported webhook test delivery protocol version.');
+        }
         $this->retryBlockedReason = Value::nothing(Value::required($raw, 'retry_blocked_reason'));
         $this->id = Value::text($raw->id ?? null);
         $this->status = Value::text($raw->status ?? null);

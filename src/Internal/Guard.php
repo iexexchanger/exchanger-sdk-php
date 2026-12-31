@@ -33,7 +33,7 @@ final class Guard
         if ($snapshot !== null && (!$snapshot instanceof stdClass || !isset($snapshot->route_id))) {
             throw new InputException('Expected a snapshot with a route identifier.');
         }
-        foreach ([$fields['route_id'] ?? null, $fields['direction_id'] ?? null, $snapshot?->route_id] as $candidate) {
+        foreach ([$fields['route_id'] ?? null, $snapshot?->route_id] as $candidate) {
             if ($candidate === null) {
                 continue;
             }
@@ -44,6 +44,51 @@ final class Guard
         }
 
         return $expected;
+    }
+
+    /**
+     * Checks a reservation before constructing a signed path or attaching it
+     * to a verification request. The spelling from allocation is preserved.
+     *
+     * @param string $reference Upload intent UUID returned by the files resource.
+     * @return string Identifier ready to use as a path segment or JSON value.
+     *
+     * @throws InputException If the supplied reference is not a UUID.
+     */
+    public static function uploadIntent(#[SensitiveParameter] string $reference): string
+    {
+        if (!Value::isUuid($reference)) {
+            throw new InputException('Expected an upload intent UUID.');
+        }
+
+        return $reference;
+    }
+
+    /**
+     * Checks every document in one verification. Each intent is consumed once,
+     * even when two form fields refer to it using different letter cases.
+     *
+     * @param array<array-key, mixed> $groups Lists of document references grouped by field.
+     * @param int $limit Maximum number of uploads per group.
+     * @return void
+     *
+     * @throws InputException For invalid, repeated or excessive document references.
+     */
+    public static function uploadGroups(#[SensitiveParameter] array $groups, int $limit): void
+    {
+        $seen = [];
+        foreach ($groups as $group) {
+            if (!is_array($group)) {
+                throw new InputException('Expected a list of upload intent UUIDs.');
+            }
+            foreach (self::strings($group, $limit) as $reference) {
+                $key = strtolower(self::uploadIntent($reference));
+                if (isset($seen[$key])) {
+                    throw new InputException('Each verification document requires its own upload intent.');
+                }
+                $seen[$key] = true;
+            }
+        }
     }
 
     /**
@@ -61,6 +106,22 @@ final class Guard
         }
 
         return $value;
+    }
+
+    /**
+     * Applies the same rate choices to constructed and saved pricing requests.
+     * Preserve integer and string spellings so a retry uses the original bytes.
+     *
+     * @param mixed $mode Rate selection or null to leave the choice to the route.
+     * @return void
+     *
+     * @throws InputException If the value does not identify a supported mode.
+     */
+    public static function rateMode(#[SensitiveParameter] mixed $mode): void
+    {
+        if (!in_array($mode, [null, 0, 1, '0', '1', 'fixed', 'floating'], true)) {
+            throw new InputException('Unsupported rate mode.');
+        }
     }
 
     /**

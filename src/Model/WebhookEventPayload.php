@@ -25,7 +25,7 @@ final readonly class WebhookEventPayload extends Record
      * Extracts payload_version while retaining the original event payload through the
      * parent record.
      *
-     * A missing version fails decoding because the event type alone does not identify
+     * A missing or unsupported version fails decoding because the event type alone does not identify
      * its payload format.
      *
      * @param stdClass $raw
@@ -35,5 +35,8 @@ final readonly class WebhookEventPayload extends Record
     {
         parent::__construct($raw);
         $this->payloadVersion = Value::text($raw->payload_version ?? null);
+        if ($this->payloadVersion !== 'v2') {
+            throw new ProtocolException('Unsupported webhook event payload version.');
+        }
     }
 }

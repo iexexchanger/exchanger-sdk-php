@@ -59,7 +59,8 @@ final readonly class WebhookDelivery extends Record
      * attempt history separately.
      *
      * The payload_version, signature_version and retry_blocked_reason keys must be
-     * present even when their values are null.
+     * present even when their values are null. Retired deliveries retain those
+     * null markers so the caller can distinguish them from active v2 records.
      *
      * @param stdClass $raw
      * @throws ProtocolException
@@ -69,6 +70,10 @@ final readonly class WebhookDelivery extends Record
         parent::__construct($raw);
         $this->payloadVersion = Value::nullable($raw, 'payload_version', Value::text(...));
         $this->signatureVersion = Value::nullable($raw, 'signature_version', Value::text(...));
+        if (!in_array($this->payloadVersion, ['v2', null], true)
+            || !in_array($this->signatureVersion, ['v2', null], true)) {
+            throw new ProtocolException('Unsupported webhook delivery protocol version.');
+        }
         $this->retryBlockedReason = Value::nullable($raw, 'retry_blocked_reason', Value::text(...));
         $this->id = Value::text($raw->id ?? null);
         $this->status = Value::text($raw->status ?? null);

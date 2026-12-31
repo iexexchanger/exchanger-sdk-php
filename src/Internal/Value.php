@@ -30,6 +30,21 @@ final class Value
     }
 
     /**
+     * Distinguishes a public manual verification reference from a database ID.
+     * The API exposes this opaque string under the name uuid, without requiring
+     * the hexadecimal format used for upload intents.
+     *
+     * @param string $value Reference supplied for lookup or returned with a submission.
+     * @return bool Whether the reference can identify a manual identity check.
+     */
+    public static function isIdentityReference(#[SensitiveParameter] string $value): bool
+    {
+        $reference = trim($value);
+
+        return $reference !== '' && preg_match('/\A[0-9]+\z/', $reference) !== 1;
+    }
+
+    /**
      * Checks that all supplied identifiers refer to a single record. Partial
      * projections can omit a nested reference without introducing a sentinel ID.
      *
